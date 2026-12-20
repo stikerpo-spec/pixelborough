@@ -18,9 +18,10 @@ type Props = {
   onSnapshot: (snapshot: SceneSnapshot) => void
   onPosition: (p: { x: number; y: number; z: number; score: number }) => void
   onFinish: (score: number) => void
-  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean }
+  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean }
   paused: boolean
   skin: SkinId
+  onPointerUnlock: () => void
 }
 const botNames = ['Nova', 'Echo', 'Luma', 'Flux', 'Sol', 'Orbit']
 const material = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -365,16 +366,18 @@ export function ArenaScene(props: Props) {
       decorations.add(model)
     })
     const keys = new Set<string>()
-    let yaw = 0, drag = false, pointerX = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
+    let yaw = 0, pitch = 0, drag = false, pointerX = 0, pointerY = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
+    let hadPointerLock = false
     const input = (): Input => ({
       forward: Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + live.current.touch.forward,
       strafe: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + live.current.touch.strafe,
       jump: keys.has('Space') || live.current.touch.jump,
-      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || live.current.touch.sprint, yaw,
+      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || live.current.touch.sprint,
+      crouch: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC') || live.current.touch.crouch, yaw,
     })
     const keyDown = (e: KeyboardEvent) => {
       if (live.current.mode !== 'playing' || live.current.paused || (e.target instanceof HTMLElement && ['INPUT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName))) return
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault(); keys.add(e.code)
       }
     }
@@ -382,11 +385,33 @@ export function ArenaScene(props: Props) {
     const blur = () => { keys.clear(); drag = false }
     const down = (e: PointerEvent) => {
       if (live.current.mode !== 'playing' || live.current.paused) return
-      drag = true; pointerX = e.clientX; renderer.domElement.setPointerCapture(e.pointerId)
+      if (e.pointerType === 'mouse' && document.pointerLockElement !== renderer.domElement) {
+        try { const result = renderer.domElement.requestPointerLock(); if (result) void result.catch(() => {}) } catch { /* Drag remains available. */ }
+      }
+      drag = true; pointerX = e.clientX; pointerY = e.clientY; renderer.domElement.setPointerCapture(e.pointerId)
     }
-    const move = (e: PointerEvent) => { if (drag) { yaw -= (e.clientX - pointerX) * .006; pointerX = e.clientX } }
+    const turn = (dx: number, dy: number) => {
+      yaw -= dx * .0028; pitch = THREE.MathUtils.clamp(pitch - dy * .0028, -.8, .65)
+    }
+    const move = (e: PointerEvent) => {
+      if (drag && document.pointerLockElement !== renderer.domElement) {
+        turn(e.clientX - pointerX, e.clientY - pointerY); pointerX = e.clientX; pointerY = e.clientY
+      }
+    }
+    const mouseMove = (e: MouseEvent) => {
+      if (document.pointerLockElement === renderer.domElement && live.current.mode === 'playing' && !live.current.paused) turn(e.movementX, e.movementY)
+    }
+    const lockChange = () => {
+      const locked = document.pointerLockElement === renderer.domElement
+      if (hadPointerLock && !locked) {
+        keys.clear(); drag = false
+        if (live.current.mode === 'playing' && !live.current.paused) live.current.onPointerUnlock()
+      }
+      hadPointerLock = locked
+    }
     const up = () => { drag = false }
     window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur)
+    document.addEventListener('mousemove', mouseMove); document.addEventListener('pointerlockchange', lockChange)
     renderer.domElement.addEventListener('pointerdown', down); renderer.domElement.addEventListener('pointermove', move)
     renderer.domElement.addEventListener('pointerup', up); renderer.domElement.addEventListener('pointercancel', up)
     const resize = () => {
@@ -405,7 +430,7 @@ export function ArenaScene(props: Props) {
         loadedBeacon.rotation.y = time * .00018
         loadedBeacon.position.y = 4.9 + Math.sin(time * .0014) * .13
       }
-      if (currentRun !== p.runId) { currentRun = p.runId; yaw = 0; finished = false; keys.clear() }
+      if (currentRun !== p.runId) { currentRun = p.runId; yaw = 0; pitch = 0; finished = false; keys.clear() }
       if (p.mode === 'playing' && !p.paused && state.phase === 'playing') {
         yaw += (Number(keys.has('KeyQ')) - Number(keys.has('KeyE')) + p.touch.turn) * dt * 2.1
         const updated = stepGame(state, input(), dt)
@@ -426,6 +451,7 @@ export function ArenaScene(props: Props) {
           a.rotation.y = actor.yaw
           const moving = Math.hypot(actor.velocity.x, actor.velocity.z) > .3 && !preview
           a.rotation.z = moving ? Math.sin(time * .012 + i) * .035 : 0
+          a.scale.y = actor.crouched ? .65 : 1
           if (moving && actor.grounded) a.position.y += Math.abs(Math.sin(time * .012 + i)) * .035
           const pose = joints[i], stride = moving ? Math.sin(time * .012 + i) * .72 : 0
           if (pose.leg_l) pose.leg_l.rotation.x = stride
@@ -460,12 +486,32 @@ export function ArenaScene(props: Props) {
         const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1)
         camera.setViewOffset(w, h, w > 800 ? -w * .17 : 0, w > 800 ? 0 : h * .17, w, h)
       } else {
-        if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix() }
         camera.clearViewOffset()
         const a = state.player.position
-        const target = new THREE.Vector3(a.x, a.y + 1.15, a.z)
-        const pos = new THREE.Vector3(a.x + Math.sin(yaw) * 5.2, a.y + 3.25, a.z + Math.cos(yaw) * 5.2)
-        camera.position.lerp(pos, 1 - Math.exp(-dt * 12)); camera.lookAt(target)
+        const height = state.player.crouched ? .95 : 1.65
+        const target = new THREE.Vector3(a.x, a.y + height, a.z)
+        const back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
+        const pos = target.clone().addScaledVector(back, 4.1 * Math.cos(pitch)).addScaledVector(right, .65)
+        pos.y += .65 - Math.sin(pitch) * 4.1
+        const ray = new THREE.Ray(target, pos.clone().sub(target).normalize())
+        const distance = target.distanceTo(pos), hit = new THREE.Vector3()
+        let safeDistance = distance
+        for (const box of ARENA_BOXES) {
+          if (box.id === 'floor') continue
+          const center = new THREE.Vector3(box.center.x, box.center.y, box.center.z)
+          const half = new THREE.Vector3(box.size.x, box.size.y, box.size.z).multiplyScalar(.5)
+          if (ray.intersectBox(new THREE.Box3(center.clone().sub(half), center.clone().add(half)), hit)) {
+            safeDistance = Math.min(safeDistance, Math.max(.45, target.distanceTo(hit) - .22))
+          }
+        }
+        if (safeDistance < distance) pos.copy(target).addScaledVector(ray.direction, safeDistance)
+        camera.position.lerp(pos, 1 - Math.exp(-dt * 18))
+        const aim = target.clone().addScaledVector(back, -4 * Math.cos(pitch))
+        aim.y += Math.sin(pitch) * 4
+        camera.lookAt(aim)
+        const desiredFov = keys.has('ShiftLeft') || keys.has('ShiftRight') || p.touch.sprint ? 70 : 62
+        camera.fov += (desiredFov - camera.fov) * Math.min(1, dt * 7); camera.updateProjectionMatrix()
       }
       if (time - snapshotAt > 100 && !preview) {
         snapshotAt = time
@@ -481,6 +527,7 @@ export function ArenaScene(props: Props) {
     return () => {
       disposed = true; cancelAnimationFrame(frame); observer.disconnect()
       window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur)
+      document.removeEventListener('mousemove', mouseMove); document.removeEventListener('pointerlockchange', lockChange)
       renderer.domElement.removeEventListener('pointerdown', down); renderer.domElement.removeEventListener('pointermove', move)
       renderer.domElement.removeEventListener('pointerup', up); renderer.domElement.removeEventListener('pointercancel', up)
       scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => m.dispose()) } })

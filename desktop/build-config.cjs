@@ -7,7 +7,7 @@ module.exports = {
   appId: 'com.prismrun.arena',
   productName: 'Prism Run Arena',
   directories: { output: 'release/desktop' },
-  files: ['dist/**/*', 'desktop/main.cjs', 'package.json'],
+  files: ['dist/**/*', 'desktop/main.cjs', 'desktop/preload.cjs', 'desktop/updates.cjs', 'package.json'],
   extraMetadata: { main: 'desktop/main.cjs' },
   win: {
     target: [{ target: 'portable', arch: ['x64'] }],

@@ -71,15 +71,40 @@ test('northwest parkour platforms have reachable gaps and elevated prizes', () =
     assert.ok(ORB_SPAWNS.some(p => p.x === platform.center.x && p.z === platform.center.z && p.y > top))
   }
 })
-test('sprint is held and increases speed without diagonal acceleration', () => {
+test('sprint accelerates to a higher speed without diagonal acceleration', () => {
   const walk = createGame(0), sprint = createGame(0)
   advance(walk, { ...idle, strafe: 1 }, .5)
   advance(sprint, { ...idle, strafe: 1, sprint: true }, .5)
-  assert.ok(Math.abs(walk.player.position.x - WALK_SPEED * .5) < .001)
-  assert.ok(Math.abs(sprint.player.position.x - SPRINT_SPEED * .5) < .001)
+  assert.ok(walk.player.position.x > WALK_SPEED * .35)
+  assert.ok(sprint.player.position.x > walk.player.position.x * 1.5)
+  assert.ok(Math.abs(walk.player.velocity.x - WALK_SPEED) < .001)
+  assert.ok(Math.abs(sprint.player.velocity.x - SPRINT_SPEED) < .001)
   const diagonal = createGame(0)
   advance(diagonal, { ...idle, strafe: 1, forward: 1, sprint: true }, .3)
   assert.ok(Math.abs(Math.hypot(diagonal.player.velocity.x, diagonal.player.velocity.z) - SPRINT_SPEED) < .001)
+})
+
+test('crouch slows movement and sprinting into a crouch slides', () => {
+  const game = createGame(0)
+  advance(game, { ...idle, forward: 1, sprint: true }, .5)
+  advance(game, { ...idle, forward: 1, sprint: true, crouch: true }, .05)
+  assert.equal(game.player.crouched, true)
+  assert.ok(game.slideRemaining > 0)
+  assert.ok(Math.hypot(game.player.velocity.x, game.player.velocity.z) > SPRINT_SPEED)
+  advance(game, { ...idle, crouch: true }, 2)
+  assert.equal(game.slideRemaining, 0)
+  assert.equal(game.player.crouched, true)
+  advance(game, idle, .1)
+  assert.equal(game.player.crouched, false)
+})
+
+test('ground movement brakes and air steering has limited acceleration', () => {
+  const game = createGame(0)
+  advance(game, { ...idle, strafe: 1 }, .4)
+  advance(game, idle, .3)
+  assert.ok(Math.hypot(game.player.velocity.x, game.player.velocity.z) < .01)
+  advance(game, { ...idle, jump: true, strafe: 1 }, .05)
+  assert.ok(game.player.velocity.x < WALK_SPEED)
 })
 test('coyote time allows a jump shortly after leaving a ledge', () => {
   const game = createGame(0)

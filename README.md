@@ -1,5 +1,22 @@
 # Prism Run Arena
 
+## Version 1.1
+
+Die Windows-App startet im Vollbild. Mit F11 lässt sich das Vollbild umschalten. Während einer Runde steuern Maus und Tastatur die Figur. Esc gibt die Maus frei und öffnet die Pause.
+
+| Aktion | Eingabe |
+| --- | --- |
+| Laufen | WASD oder Pfeiltasten |
+| Sprinten | Umschalt halten |
+| Ducken | Strg oder C halten |
+| Rutschen | Beim Sprinten Strg oder C drücken |
+| Springen | Leertaste |
+| Kamera | Maus oder Q / E |
+
+Die Windows-App prüft beim Start und alle 30 Minuten auf eine neuere GitHub-Version. Unter **Spiel-Updates** kann die neue portable EXE heruntergeladen werden. Nach dem Download das Spiel schließen und die neue EXE starten. Eine laufende Datei wird nicht automatisch ersetzt.
+
+Der GitHub-Workflow veröffentlicht bei Änderungen auf `main` eine Windows-Version. Die letzte Zahl der Versionsnummer entspricht der Laufnummer des Workflows. Lokal gebaute Versionen verwenden die Versionsnummer aus `package.json`.
+
 ## Figuren und Arena
 
 Im Menü **Skins** stehen fünf individuell in Blender modellierte Figuren zur Auswahl. Stikerpo ist der Boss im violett-goldenen Mantel. Elipopeli 256 ist der General im petrolfarbenen Design. Dazu kommen Mossbyte, Novabloom und Citrusglide.

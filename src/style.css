@@ -39,6 +39,12 @@ svg { flex-shrink: 0 }
 .nav button:hover, .icon-button:hover, .profile:hover { background: #273352; color: #fff }
 .nav button.current { background: #293653; color: #a5f2db; box-shadow: inset 0 0 0 1px #415571 }
 .header-actions { gap: 10px; margin-left: auto }
+.update-button { position: relative }
+.update-button i { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; background: #ffc078; border: 2px solid #11182c; border-radius: 50% }
+.update-banner { display: flex; align-items: center; gap: 7px; color: #b7ffe9; background: #24574e; border: 1px solid #68c7ad; border-radius: 9px; padding: 8px 11px; font-size: 13px; font-weight: 750; margin-bottom: 12px }
+.app:has(.stage.playing) { height: 100dvh; min-height: 0; overflow: hidden }
+.app:has(.stage.playing) > .header, .app:has(.stage.playing) > .footer { display: none }
+.stage.playing { height: 100dvh; min-height: 0; flex: 1 }
 .icon-button, .profile { border: 1px solid #34415f; background: #202b46; border-radius: 11px }
 .icon-button { width: 39px; height: 39px; display: grid; place-items: center; color: #b9c9e6 }
 .profile { gap: 8px; padding: 5px 12px 5px 5px; font-size: 13px; max-width: 155px }
