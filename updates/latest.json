@@ -1,0 +1,9 @@
+{
+  "version": "1.2.1",
+  "file": "prism-content-1.2.1.json.gz",
+  "sha256": "12596713b4eaf60978ec0f286bb7723f863502c8ee943096a725cc11601ef07a",
+  "notes": [
+    "Neue Hinweise zeigen nach einer Runde, welche Spezial-Skins du freigeschaltet hast.",
+    "Die Lobby zeigt deinen Fortschritt zur nächsten Freischaltung."
+  ]
+}

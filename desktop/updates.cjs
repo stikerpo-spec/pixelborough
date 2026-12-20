@@ -1,35 +1,93 @@
-const RELEASE_API = 'https://api.github.com/repos/stikerpo-spec/pixelborough/releases/latest'
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const { gunzipSync } = require('node:zlib')
+const { createHash } = require('node:crypto')
 
+const FEED = 'https://raw.githubusercontent.com/stikerpo-spec/pixelborough/main/updates/latest.json'
+const BASE = 'https://raw.githubusercontent.com/stikerpo-spec/pixelborough/main/updates/'
+const initialNotes = [
+  'Update-Protokoll direkt beim Spielstart.',
+  'Stikerpo und Elipopeli 256 lassen sich mit gesammelten Prismen freischalten.',
+]
+const contentNotes = [
+  'Neue Hinweise zeigen nach einer Runde, welche Spezial-Skins du freigeschaltet hast.',
+  'Die Lobby zeigt deinen Fortschritt zur nächsten Freischaltung.',
+]
 function versionParts(value) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
 }
-
 function isNewer(candidate, current) {
   const a = versionParts(candidate), b = versionParts(current)
   if (!a || !b) return false
-  for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] > b[i]
-  }
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]
   return false
 }
-
-function readRelease(release, current) {
-  if (!release || release.draft || release.prerelease || !isNewer(release.tag_name, current)) return null
-  const asset = Array.isArray(release.assets) && release.assets.find(a =>
-    /^Prism-Run-Arena-[\d.]+-win-x64\.exe$/.test(a.name) && typeof a.browser_download_url === 'string')
-  if (!asset) return null
-  const expected = 'https://github.com/stikerpo-spec/pixelborough/releases/download/'
-  if (!asset.browser_download_url.startsWith(expected)) return null
-  return { version: release.tag_name.replace(/^v/, ''), name: asset.name, url: asset.browser_download_url,
-    notes: typeof release.body === 'string' ? release.body.slice(0, 3000) : '' }
+function validManifest(m) {
+  return !!m && !!versionParts(m.version) && m.file === 'prism-content-' + m.version + '.json.gz'
+    && typeof m.sha256 === 'string' && /^[a-f0-9]{64}$/.test(m.sha256)
+    && Array.isArray(m.notes) && m.notes.length > 0 && m.notes.length <= 20
+    && m.notes.every(n => typeof n === 'string' && n.length <= 500)
 }
-
-async function checkRelease(current, fetcher = fetch) {
-  const response = await fetcher(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) })
-  if (response.status === 404) return null
+async function checkUpdate(current, fetcher = fetch) {
+  const response = await fetcher(FEED + '?t=' + Date.now(), { signal: AbortSignal.timeout(15000) })
   if (!response.ok) throw new Error('Update-Dienst nicht erreichbar.')
-  return readRelease(await response.json(), current)
+  const manifest = await response.json()
+  if (!validManifest(manifest)) throw new Error('Update-Informationen sind ungültig.')
+  return isNewer(manifest.version, current) ? manifest : null
 }
-
-module.exports = { isNewer, readRelease, checkRelease }
+function allowedFile(name) {
+  return name === 'index.html' || /^(assets|portraits)\/[a-zA-Z0-9_.-]+$/.test(name) && !name.includes('..')
+}
+async function installUpdate(root, manifest, fetcher = fetch, report = () => {}) {
+  if (!validManifest(manifest)) throw new Error('Ungültiges Update.')
+  const response = await fetcher(BASE + manifest.file, { signal: AbortSignal.timeout(180000) })
+  if (!response.ok) throw new Error('Download fehlgeschlagen.')
+  const total = Number(response.headers?.get('content-length')) || 0
+  const chunks = []
+  let received = 0
+  for await (const chunk of response.body) {
+    received += chunk.length
+    if (received > 95000000) throw new Error('Update ist zu groß.')
+    chunks.push(Buffer.from(chunk))
+    report({ state: 'progress', received, total })
+  }
+  const bytes = Buffer.concat(chunks)
+  if (createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new Error('Download ist unvollständig.')
+  const pack = JSON.parse(gunzipSync(bytes, { maxOutputLength: 180000000 }).toString('utf8'))
+  if (pack.version !== manifest.version || !Array.isArray(pack.files) || !pack.files.length
+    || !pack.files.some(f => f.name === 'index.html')
+    || pack.files.some(f => typeof f.name !== 'string' || !allowedFile(f.name) || typeof f.data !== 'string')
+    || new Set(pack.files.map(f => f.name)).size !== pack.files.length) throw new Error('Update-Paket ist ungültig.')
+  const target = path.join(root, 'content-versions', manifest.version)
+  await fs.mkdir(target, { recursive: true })
+  for (const file of pack.files) {
+    const destination = path.join(target, file.name)
+    await fs.mkdir(path.dirname(destination), { recursive: true })
+    await fs.writeFile(destination, Buffer.from(file.data, 'base64'))
+  }
+  const active = { version: manifest.version, notes: manifest.notes }
+  await fs.writeFile(path.join(root, 'active.tmp'), JSON.stringify(active))
+  await fs.rename(path.join(root, 'active.tmp'), path.join(root, 'active.json'))
+  return active
+}
+async function readState(root, bundledVersion) {
+  let active = { version: bundledVersion, notes: bundledVersion === '1.2.0' ? initialNotes : [...contentNotes, ...initialNotes], index: null }
+  try {
+    const saved = JSON.parse(await fs.readFile(path.join(root, 'active.json'), 'utf8'))
+    if (isNewer(saved.version, bundledVersion) && Array.isArray(saved.notes)) {
+      const index = path.join(root, 'content-versions', saved.version, 'index.html')
+      await fs.access(index)
+      active = { ...saved, index }
+    }
+  } catch { /* Start with bundled content if no installed update exists. */ }
+  let seen = ''
+  try { seen = await fs.readFile(path.join(root, 'seen-version.txt'), 'utf8') } catch { /* First launch. */ }
+  return { ...active, unseen: seen !== active.version }
+}
+async function markSeen(root, version) {
+  if (!versionParts(version)) return
+  await fs.mkdir(root, { recursive: true })
+  await fs.writeFile(path.join(root, 'seen-version.txt'), version)
+}
+module.exports = { isNewer, validManifest, checkUpdate, installUpdate, readState, markSeen, allowedFile }

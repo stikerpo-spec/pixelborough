@@ -221,3 +221,10 @@ input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: 
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important }
 }
+.progress-card { display: grid; gap: 5px; max-width: 290px; margin: 12px 0; color: #b6e8df; font-size: 13px }
+.progress-card > span { display: flex; align-items: center; gap: 6px; font-weight: 750 }
+.progress-card small { color: #b6c8db }
+.progress-track { height: 6px; overflow: hidden; border-radius: 9px; background: #33475e }
+.progress-track i { display: block; height: 100%; background: #82e5cf; border-radius: inherit }
+.update-notes { padding-left: 20px; color: #c6d6e5; line-height: 1.55 }
+.unlock-note { display: flex; align-items: center; gap: 7px; color: #a4f6df; font-weight: 800 }

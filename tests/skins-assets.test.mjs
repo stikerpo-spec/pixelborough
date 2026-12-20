@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { skins, isSkinId, loadSkin, saveSkin } from '../src/skins.ts'
+import { skins, isSkinId, loadSkin, saveSkin, addProgress, loadProgress, isSkinUnlocked } from '../src/skins.ts'
 
 const models = new URL('../public/models/', import.meta.url)
 
@@ -60,15 +60,26 @@ test('skin selection persists and falls back when storage is invalid or unavaila
     setItem: (key, value) => values.set(key, value),
   } })
   try {
+    assert.equal(loadSkin(), 'mossbyte')
+    saveSkin('stikerpo')
+    assert.equal(loadSkin(), 'mossbyte')
+    assert.equal(addProgress(99), 99)
+    assert.equal(isSkinUnlocked('stikerpo', loadProgress()), false)
+    assert.equal(addProgress(1), 100)
+    saveSkin('stikerpo')
     assert.equal(loadSkin(), 'stikerpo')
+    assert.equal(isSkinUnlocked('elipopeli', loadProgress()), false)
+    assert.equal(addProgress(150), 250)
+    saveSkin('elipopeli')
+    assert.equal(loadSkin(), 'elipopeli')
     saveSkin('mossbyte')
     assert.equal(loadSkin(), 'mossbyte')
     saveSkin('not-a-skin')
     assert.equal(loadSkin(), 'mossbyte')
     values.set('prism-run.skin.v1', 'invalid')
-    assert.equal(loadSkin(), 'stikerpo')
+    assert.equal(loadSkin(), 'mossbyte')
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('unavailable') } })
-    assert.equal(loadSkin(), 'stikerpo')
+    assert.equal(loadSkin(), 'mossbyte')
     assert.doesNotThrow(() => saveSkin('novabloom'))
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original)

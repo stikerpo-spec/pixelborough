@@ -5,7 +5,8 @@ import type { Mode, SceneSnapshot } from './ArenaScene'
 import { ArenaRoom, loadLeaderboard, recordScore, type LeaderboardEntry, type RemotePlayer, type RoomStatus } from './multiplayer'
 import { ORB_SPAWNS, ROUND_SECONDS } from './simulation'
 import { SkinPicker } from './SkinPicker'
-import { loadSkin, skins } from './skins'
+import { addProgress, isSkinUnlocked, loadProgress, loadSkin, skins } from './skins'
+import { getPlayerValue, setPlayerValue } from './storage'
 import './style.css'
 
 type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | 'updates' | null
@@ -13,7 +14,7 @@ const ArenaScene = lazy(() => import('./ArenaScene').then(m => ({ default: m.Are
 const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false, crouch: false }
 const initialSnapshot: SceneSnapshot = { score: 0, remaining: 120, standings: [] }
 function loadName() {
-  try { return localStorage.getItem('prism-run.name')?.slice(0, 20) || 'Runner' } catch { return 'Runner' }
+  return getPlayerValue('prism-run.name')?.slice(0, 20) || 'Runner'
 }
 function PrismMark() {
   return <svg className="prism-mark" viewBox="0 0 46 46" aria-hidden="true">
@@ -36,9 +37,14 @@ function captureMouse() {
 function App() {
   const [mode, setMode] = useState<Mode>('preview')
   const [runId, setRunId] = useState(0)
-  const [modal, setModal] = useState<Modal>(null)
+  const [initialUpdate] = useState(() => window.prismDesktop?.getUpdateState() || null)
+  const [modal, setModal] = useState<Modal>(initialUpdate?.unseen ? 'updates' : null)
   const [name, setName] = useState(loadName)
   const [skin, setSkin] = useState(loadSkin)
+  const [progress, setProgress] = useState(loadProgress)
+  const [unlocks, setUnlocks] = useState<string[]>([])
+  const finishedRun = useRef(false)
+  const autoShown = useRef(false)
   const [draftName, setDraftName] = useState(name)
   const [codeInput, setCodeInput] = useState('')
   const [roomCode, setRoomCode] = useState('')
@@ -50,7 +56,7 @@ function App() {
   const [touch, setTouch] = useState(emptyTouch)
   const [copied, setCopied] = useState(false)
   const [fullError, setFullError] = useState('')
-  const [update, setUpdate] = useState<{ version: string; release: UpdateRelease | null; error?: string } | null>(null)
+  const [update, setUpdate] = useState<UpdateStatus | null>(initialUpdate)
   const [checking, setChecking] = useState(false)
   const [download, setDownload] = useState<DownloadProgress | null>(null)
   const room = useRef<ArenaRoom | null>(null)
@@ -62,8 +68,15 @@ function App() {
   async function checkUpdates() {
     if (!window.prismDesktop) return
     setChecking(true)
-    try { setUpdate(await window.prismDesktop.checkUpdate()) }
-    catch { setUpdate({ version: '', release: null, error: 'Update-Dienst nicht erreichbar.' }) }
+    try {
+      const result = await window.prismDesktop.checkUpdate()
+      setUpdate(result)
+      if (!autoShown.current) {
+        autoShown.current = true
+        if ((result.unseen || result.release) && modeRef.current === 'preview') setModal('updates')
+      }
+    }
+    catch { setUpdate({ version: '', notes: [], unseen: false, release: null, error: 'Update-Dienst nicht erreichbar.' }) }
     finally { setChecking(false) }
   }
   useEffect(() => {
@@ -73,7 +86,14 @@ function App() {
     const unsubscribe = window.prismDesktop.onDownload(setDownload)
     return () => { window.clearInterval(timer); unsubscribe() }
   }, [])
+  useEffect(() => {
+    if (modal === 'updates' && update?.unseen && window.prismDesktop) {
+      void window.prismDesktop.markUpdatesSeen().catch(() => {})
+    }
+  }, [modal, update?.unseen])
   function begin() {
+    finishedRun.current = false
+    setUnlocks([])
     setSnapshot(initialSnapshot); setRunId(n => n + 1); setTouch(emptyTouch)
     setModal(null); setMode('playing')
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -110,8 +130,14 @@ function App() {
     if ((modal || mode !== 'playing') && document.pointerLockElement) document.exitPointerLock()
   }, [modal, mode])
   function finish(score: number) {
+    if (finishedRun.current) return
+    finishedRun.current = true
     setMode('finished'); setTouch(emptyTouch)
     setRecords(recordScore(nameRef.current, score))
+    const before = loadProgress()
+    const total = addProgress(score)
+    setProgress(total)
+    setUnlocks(skins.filter(s => !isSkinUnlocked(s.id, before) && isSkinUnlocked(s.id, total)).map(s => s.name))
   }
   function start() {
     if (status === 'hosting') room.current?.startRound()
@@ -186,6 +212,10 @@ function App() {
             <button className="guide-button" onClick={() => setModal('controls')}><Keyboard size={18}/> Steuerung</button>
           </div>
           <div className="cover-stats"><span><Clock3 size={16}/> {ROUND_SECONDS} Sek.</span><b/><span><Gamepad2 size={16}/> {inRoom ? 'Mehrspieler' : '3 Bots'}</span><b/><span><Sparkles size={16}/> {ORB_SPAWNS.length} Prismen</span></div>
+          <div className="progress-card"><span><Sparkles size={16}/> {progress} Prismen gesammelt</span>
+            <div className="progress-track"><i style={{ width: Math.min(100, progress / (progress < 100 ? 100 : 250) * 100) + '%' }}/></div>
+            <small>{progress < 100 ? 'Noch ' + (100 - progress) + ' bis Stikerpo' : progress < 250 ? 'Noch ' + (250 - progress) + ' bis Elipopeli 256' : 'Beide Spezial-Skins freigeschaltet'}</small>
+          </div>
           <button className="lobby-skin" onClick={() => setModal('skins')} disabled={inRoom}
             style={{ '--portrait-accent': activeSkin.accent, '--portrait-main': activeSkin.primary } as React.CSSProperties}>
             <span className="lobby-portrait"><img src={import.meta.env.BASE_URL + 'portraits/' + skin + '.png'} alt=""/></span>
@@ -221,6 +251,8 @@ function App() {
       {mode === 'finished' && <div className="finish-overlay">
         <div className="finish-card"><div className="eyebrow"><Trophy size={15}/> RUNDE BEENDET</div>
           <h2>Dein Ergebnis</h2><div className="result-score"><Sparkles size={24}/>{snapshot.score} <small>Prismen</small></div>
+          <p className="small-note">Insgesamt {progress} Prismen gesammelt</p>
+          {unlocks.map(name => <p className="unlock-note" role="status" key={name}><Sparkles size={16}/> Freigeschaltet: {name}</p>)}
           <div className="result-list">{snapshot.standings.slice(0, 4).map((s, i) => <div key={i}><span>{i + 1}.</span><b>{s.name}</b><strong>{s.score}</strong></div>)}</div>
           <button className="start-button" onClick={start}><RotateCcw size={18}/> Noch eine Runde</button>
           <button className="subtle-button" onClick={() => setMode('preview')}>Zur Lobby</button>
@@ -237,7 +269,7 @@ function App() {
       <button onClick={() => setModal('controls')}>Hilfe <ChevronRight size={15}/></button>
     </footer>
     {fullError && <div className="toast" role="status">{fullError}</div>}
-    {modal === 'skins' && <SkinPicker selected={skin} onSelect={setSkin} onClose={() => setModal(null)}/>}
+    {modal === 'skins' && <SkinPicker selected={skin} progress={progress} onSelect={setSkin} onClose={() => setModal(null)}/>}
     {modal && modal !== 'skins' && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null) }}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={modalTitle}>
         <button className="close" onClick={() => setModal(null)} aria-label="Schließen"><X size={20}/></button>
@@ -257,19 +289,24 @@ function App() {
           <button className="dialog-primary" onClick={() => setModal(null)}>Verstanden <Check size={17}/></button>
         </>}
         {modal === 'updates' && <>
-          <p>Neue Windows-Versionen werden hier angezeigt und können als portable Datei heruntergeladen werden.</p>
-          {!window.prismDesktop ? <p className="small-note">Downloads im Spiel sind in der Windows-App verfügbar.</p> : <>
+          {!window.prismDesktop ? <p className="small-note">Das Update-Protokoll ist in der Windows-App verfügbar.</p> : <>
             <div className="room-box"><small>INSTALLIERTE VERSION</small><strong>{update?.version || '…'}</strong></div>
-            {update?.release && <p className="small-note">Version {update.release.version} ist verfügbar.</p>}
+            <h3>Änderungen dieser Version</h3>
+            <ul className="update-notes">{update?.notes.map(note => <li key={note}>{note}</li>)}</ul>
+            {update?.release && <>
+              <div className="room-box"><small>NEUES UPDATE</small><strong>{update.release.version}</strong></div>
+              <ul className="update-notes">{update.release.notes.map(note => <li key={note}>{note}</li>)}</ul>
+              <button className="dialog-primary" disabled={download?.state === 'progress'} onClick={async () => {
+                setDownload({ state: 'progress' })
+                try { if (!await window.prismDesktop!.downloadUpdate()) setDownload({ state: 'failed' }) }
+                catch { setDownload({ state: 'failed' }) }
+              }}><Download size={17}/> Installieren und Spiel neu laden</button>
+            </>}
+            {download?.state === 'progress' && <p className="small-note" role="status">Update wird installiert {download.total ? Math.round((download.received || 0) / download.total * 100) + ' %' : '…'}</p>}
+            {download?.state === 'failed' && <p className="error-note" role="status">Installation fehlgeschlagen. Bitte erneut versuchen.</p>}
             {update?.error && <p className="error-note">{update.error}</p>}
-            {update && !update.error && !update.release && <p className="small-note">Keine neuere Version gefunden.</p>}
-            {update?.release && <button className="dialog-primary" disabled={download?.state === 'progress'} onClick={() => {
-              setDownload(null); void window.prismDesktop?.downloadUpdate()
-            }}><Download size={17}/> Update herunterladen</button>}
-            {download?.state === 'progress' && <p className="small-note" role="status">Download {download.total ? Math.round((download.received || 0) / download.total * 100) + ' %' : 'läuft …'}</p>}
-            {download?.state === 'completed' && <p className="small-note" role="status">Gespeichert unter {download.path}. Beende das Spiel und starte die neue EXE.</p>}
-            {(download?.state === 'failed' || download?.state === 'cancelled') && <p className="small-note" role="status">{download.state === 'failed' ? 'Download fehlgeschlagen.' : 'Download abgebrochen.'}</p>}
-            <button className="dialog-secondary" disabled={checking} onClick={() => void checkUpdates()}><RotateCcw size={17}/> {checking ? 'Prüfe …' : 'Erneut prüfen'}</button>
+            {update && !update.error && !update.release && <p className="small-note">Deine Version ist aktuell.</p>}
+            <button className="dialog-secondary" disabled={checking || download?.state === 'progress'} onClick={() => void checkUpdates()}><RotateCcw size={17}/> {checking ? 'Prüfe …' : 'Erneut prüfen'}</button>
           </>}
         </>}
         {modal === 'rooms' && <>
@@ -302,7 +339,7 @@ function App() {
           <label className="input-label">Spielername<input value={draftName} maxLength={20} onChange={e => setDraftName(e.target.value)}/></label>
           <button className="dialog-primary" disabled={inRoom} onClick={() => {
             const n = draftName.trim() || 'Runner'; setName(n)
-            try { localStorage.setItem('prism-run.name', n) } catch { /* Storage may be unavailable. */ }
+            setPlayerValue('prism-run.name', n)
             setModal(null)
           }}>Speichern <Check size={17}/></button>
           {inRoom && <p className="small-note">Verlasse zuerst den Raum, um deinen Namen zu ändern.</p>}

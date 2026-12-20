@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { Check, Crown, Leaf, RotateCw, Shield, Sparkles, Sun, X } from 'lucide-react'
+import { Check, Crown, Leaf, Lock, RotateCw, Shield, Sparkles, Sun, X } from 'lucide-react'
 import modelUrls from 'virtual:prism-models'
-import { skins, saveSkin, type Skin, type SkinId } from './skins'
+import { skins, saveSkin, isSkinUnlocked, type Skin, type SkinId } from './skins'
 import './skins.css'
 
 type Props = {
   selected: SkinId
+  progress: number
   onSelect: (skin: SkinId) => void
   onClose: () => void
 }
@@ -137,7 +138,7 @@ function SkinEmblem({ skin }: { skin: Skin }) {
   </span>
 }
 
-export function SkinPicker({ selected, onSelect, onClose }: Props) {
+export function SkinPicker({ selected, progress, onSelect, onClose }: Props) {
   const [candidate, setCandidate] = useState<SkinId>(selected)
   const dialog = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
@@ -163,7 +164,8 @@ export function SkinPicker({ selected, onSelect, onClose }: Props) {
       previous?.focus()
     }
   }, [])
-  function confirm() { saveSkin(candidate); onSelect(candidate); onClose() }
+  const unlocked = isSkinUnlocked(candidate, progress)
+  function confirm() { if (!unlocked) return; saveSkin(candidate); onSelect(candidate); onClose() }
   return <div className="skin-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className="skin-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="skin-title">
       <header className="skin-header">
@@ -180,14 +182,14 @@ export function SkinPicker({ selected, onSelect, onClose }: Props) {
           {skins.map((item, index) => <button key={item.id} className={'skin-option' + (candidate === item.id ? ' is-selected' : '')}
             style={{ '--skin-main': item.primary, '--skin-accent': item.accent } as React.CSSProperties}
             aria-pressed={candidate === item.id} onClick={() => setCandidate(item.id)}>
-            <SkinEmblem skin={item}/><span className="skin-option-text"><strong>{item.name}</strong><small>Kollektion {String(index + 1).padStart(2, '0')} · {item.series}</small></span>
-            {candidate === item.id ? <span className="skin-check"><Check size={16}/></span> : <span className="skin-radio"/>}
+            <SkinEmblem skin={item}/><span className="skin-option-text"><strong>{item.name}</strong><small>{isSkinUnlocked(item.id, progress) ? 'Kollektion ' + String(index + 1).padStart(2, '0') + ' · ' + item.series : progress + ' / ' + item.unlockAt + ' Prismen'}</small></span>
+            {!isSkinUnlocked(item.id, progress) ? <Lock size={16}/> : candidate === item.id ? <span className="skin-check"><Check size={16}/></span> : <span className="skin-radio"/>}
           </button>)}
         </div>
       </div>
       <footer className="skin-footer">
-        <span><span className="skin-footer-dot"/> {candidate === selected ? 'Aktueller Skin' : 'Neue Auswahl'}</span>
-        <div><button className="skin-cancel" onClick={onClose}>Abbrechen</button><button className="skin-confirm" onClick={confirm}><Check size={17}/> Skin übernehmen</button></div>
+        <span><span className="skin-footer-dot"/> {unlocked ? candidate === selected ? 'Aktueller Skin' : 'Neue Auswahl' : 'Noch ' + Math.max(0, (skin.unlockAt || 0) - progress) + ' Prismen sammeln'}</span>
+        <div><button className="skin-cancel" onClick={onClose}>Abbrechen</button><button className="skin-confirm" disabled={!unlocked} onClick={confirm}>{unlocked ? <Check size={17}/> : <Lock size={17}/>} {unlocked ? 'Skin übernehmen' : 'Gesperrt'}</button></div>
       </footer>
     </div>
   </div>

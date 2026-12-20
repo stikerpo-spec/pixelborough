@@ -251,7 +251,7 @@ export type LeaderboardEntry = { name: string; score: number; date: string }
 const leaderboardKey = 'arena3d.leaderboard.v1'
 export function loadLeaderboard(): LeaderboardEntry[] {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(leaderboardKey) || '[]')
+    const raw: unknown = JSON.parse(getPlayerValue(leaderboardKey) || '[]')
     if (!Array.isArray(raw)) return []
     return raw.filter((r): r is LeaderboardEntry =>
       !!r && typeof r.name === 'string' && typeof r.score === 'number' &&
@@ -265,6 +265,7 @@ export function recordScore(name: string, score: number): LeaderboardEntry[] {
     score: Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0,
     date: new Date().toISOString(),
   }].sort((a, b) => b.score - a.score).slice(0, 10)
-  try { localStorage.setItem(leaderboardKey, JSON.stringify(entries)) } catch { /* Storage may be unavailable. */ }
+  setPlayerValue(leaderboardKey, JSON.stringify(entries))
   return entries
 }
+import { getPlayerValue, setPlayerValue } from './storage.ts'

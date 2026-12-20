@@ -102,6 +102,7 @@
   box-shadow: 0 3px 0 #43ab96;
 }
 .skin-confirm:hover { background: #a4f6e2 }
+.skin-confirm:disabled { opacity: .5; cursor: not-allowed }
 .skin-dialog button:focus-visible { outline: 3px solid #a6f5e1; outline-offset: 3px }
 @media (max-width: 680px) {
   .skin-overlay { padding: 9px }
