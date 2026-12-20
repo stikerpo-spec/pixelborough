@@ -182,13 +182,13 @@ export function SkinPicker({ selected, progress, onSelect, onClose }: Props) {
           {skins.map((item, index) => <button key={item.id} className={'skin-option' + (candidate === item.id ? ' is-selected' : '')}
             style={{ '--skin-main': item.primary, '--skin-accent': item.accent } as React.CSSProperties}
             aria-pressed={candidate === item.id} onClick={() => setCandidate(item.id)}>
-            <SkinEmblem skin={item}/><span className="skin-option-text"><strong>{item.name}</strong><small>{isSkinUnlocked(item.id, progress) ? 'Kollektion ' + String(index + 1).padStart(2, '0') + ' · ' + item.series : progress + ' / ' + item.unlockAt + ' Prismen'}</small></span>
+            <SkinEmblem skin={item}/><span className="skin-option-text"><strong>{item.name}</strong><small>{isSkinUnlocked(item.id, progress) ? 'Kollektion ' + String(index + 1).padStart(2, '0') + ' · ' + item.series : progress >= (item.unlockAt || 0) ? 'Im Season Pass abholen' : 'Season Pass · ' + progress + ' / ' + item.unlockAt + ' Prismen'}</small></span>
             {!isSkinUnlocked(item.id, progress) ? <Lock size={16}/> : candidate === item.id ? <span className="skin-check"><Check size={16}/></span> : <span className="skin-radio"/>}
           </button>)}
         </div>
       </div>
       <footer className="skin-footer">
-        <span><span className="skin-footer-dot"/> {unlocked ? candidate === selected ? 'Aktueller Skin' : 'Neue Auswahl' : 'Noch ' + Math.max(0, (skin.unlockAt || 0) - progress) + ' Prismen sammeln'}</span>
+        <span><span className="skin-footer-dot"/> {unlocked ? candidate === selected ? 'Aktueller Skin' : 'Neue Auswahl' : progress >= (skin.unlockAt || 0) ? 'Im Season Pass abholen' : 'Noch ' + Math.max(0, (skin.unlockAt || 0) - progress) + ' Prismen sammeln'}</span>
         <div><button className="skin-cancel" onClick={onClose}>Abbrechen</button><button className="skin-confirm" disabled={!unlocked} onClick={confirm}>{unlocked ? <Check size={17}/> : <Lock size={17}/>} {unlocked ? 'Skin übernehmen' : 'Gesperrt'}</button></div>
       </footer>
     </div>

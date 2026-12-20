@@ -1,0 +1,22 @@
+.season-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 14px; background: #101729bb; backdrop-filter: blur(7px) }
+.season-dialog { width: min(660px, 100%); max-height: min(820px, 94dvh); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #526586; border-radius: 22px; background: linear-gradient(145deg,#243452,#15213a); color: #eef9ff; box-shadow: 0 24px 80px #080e1a99 }
+.season-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px 12px }
+.season-kicker { display: flex; gap: 7px; align-items: center; color: #8cebd5; font-size: 11px; font-weight: 850; letter-spacing: .12em }
+.season-header h2 { margin: 5px 0 0; font-size: clamp(24px, 4vw, 36px) }
+.season-close, .season-row button { border: 1px solid #59708d; border-radius: 10px; padding: 8px 12px; background: #30445e; color: #e8f8ff; cursor: pointer; font-weight: 750 }
+.season-summary { padding: 0 24px 16px; color: #b6cadd; font-size: 13px }
+.season-summary strong { color: #b6f7e5; font-size: 17px }
+.season-meter { height: 8px; border-radius: 9px; background: #344762; margin: 8px 0; overflow: hidden }
+.season-meter i { display: block; height: 100%; background: linear-gradient(90deg,#56cbb9,#f7c866); border-radius: inherit }
+.season-list { overflow: auto; padding: 0 20px; overscroll-behavior: contain }
+.season-row { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-bottom: 1px solid #344760 }
+.season-boss { background: linear-gradient(90deg,#7250a544,#c18b3b33); border-radius: 12px; border: 1px solid #c6a05d }
+.season-level { width: 25px; color: #9fb4cc; font-weight: 850; font-size: 13px }
+.season-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #16263d; flex-shrink: 0 }
+.season-reward { flex: 1; min-width: 0; display: grid; gap: 2px }
+.season-reward small, .season-locked, .season-claimed, .season-footer { color: #b2c5d9; font-size: 12px }
+.season-locked, .season-claimed { display: flex; align-items: center; gap: 4px; white-space: nowrap }
+.season-claimed { color: #93e8d1 }
+.season-row button { color: #17352e; background: #8ae8d0; border-color: #8ae8d0 }
+.season-footer { padding: 14px 24px; line-height: 1.5 }
+@media (max-width: 480px) { .season-row { gap: 6px } .season-icon { width: 30px; height: 30px } .season-row button { padding: 7px } }

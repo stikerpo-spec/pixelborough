@@ -18,6 +18,10 @@ const tagNotes = [
   'Abgeklatschte Spieler sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen.',
   'Im Mehrspielermodus funktioniert das Abklatschen auch zwischen Spielern.',
 ]
+const seasonNotes = [
+  'Season Pass mit 20 kostenlosen Stufen und abholbaren Belohnungen.',
+  'Elipopeli 256 gibt es auf Stufe 8. Stikerpo ist die finale Belohnung auf Stufe 20.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -78,7 +82,8 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
 }
 async function readState(root, bundledVersion) {
   const notes = bundledVersion === '1.2.0' ? initialNotes : bundledVersion === '1.2.1'
-    ? [...contentNotes, ...initialNotes] : [...tagNotes, ...contentNotes, ...initialNotes]
+    ? [...contentNotes, ...initialNotes] : bundledVersion === '1.2.2'
+      ? [...tagNotes, ...contentNotes, ...initialNotes] : [...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
   let active = { version: bundledVersion, notes, index: null }
   try {
     const saved = JSON.parse(await fs.readFile(path.join(root, 'active.json'), 'utf8'))

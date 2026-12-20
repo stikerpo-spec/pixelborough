@@ -16,7 +16,7 @@ Die portable EXE aus dem Windows-Build starten. Die App öffnet sich im Vollbild
 | Kamera | Maus oder Q / E |
 | Abklatschen | F oder TAG auf Touch-Geräten |
 
-Prismen aus abgeschlossenen Runden zählen zur Sammlung. Stikerpo wird ab 100, Elipopeli 256 ab 250 Prismen freigeschaltet. Die anderen drei Skins sind sofort verfügbar. Fortschritt und Auswahl bleiben auf diesem Gerät gespeichert.
+Prismen aus abgeschlossenen Runden zählen zur Sammlung. Im kostenlosen Season Pass gibt es 10 XP je Prisma und 20 Stufen mit abholbaren Laufspuren, Profilabzeichen und Skins. Elipopeli 256 ist auf Stufe 8 (200 Prismen), Stikerpo auf Stufe 20 (500 Prismen) abholbar. Bisherige Prismen zählen mit. Die anderen drei Skins sind sofort verfügbar. Fortschritt und Auswahl bleiben auf diesem Gerät gespeichert. Season 01 hat derzeit kein Ablaufdatum.
 
 Halte F oder TAG gedrückt, um nahe Gegner abzuklatschen. Sie sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen. Nach einem erfolgreichen Abklatschen gilt eine Pause von fünf Sekunden.
 

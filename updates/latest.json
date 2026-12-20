@@ -1,10 +1,11 @@
 {
-  "version": "1.2.2",
-  "file": "prism-content-1.2.2.json.gz",
-  "sha256": "f63eb15e81fab0de35092d6f31e4b2d6dffb3b4438d214f4ad473b4826694da2",
+  "version": "1.2.3",
+  "file": "prism-content-1.2.3.json.gz",
+  "sha256": "c6c9af5a6086ffb90d3ca2e57c490bcfa028b732efdbc7de639cff2dbbe8afa6",
   "notes": [
-    "Halte F oder die TAG-Taste auf Touch-Geräten gedrückt, um nahe Gegner abzuklatschen.",
-    "Abgeklatschte Spieler sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen.",
-    "Im Mehrspielermodus funktioniert das Abklatschen auch zwischen Spielern."
+    "Season Pass mit 20 kostenlosen Stufen und abholbaren Belohnungen.",
+    "Sammle XP für Laufspuren, Profilabzeichen und Spezial-Skins.",
+    "Elipopeli 256 gibt es auf Stufe 8. Stikerpo ist die finale Belohnung auf Stufe 20.",
+    "Bisher gesammelte Prismen zählen für den Season Pass."
   ]
 }

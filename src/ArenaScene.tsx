@@ -21,6 +21,7 @@ type Props = {
   onTag: (id: string) => void
   onTagNotice: (message: string) => void
   taggedAt: number
+  trailColor?: string
   touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean; tag: boolean }
   paused: boolean
   skin: SkinId
@@ -317,6 +318,13 @@ export function ArenaScene(props: Props) {
       g.add(mesh(new THREE.OctahedronGeometry(.43), material('#4ef0d6', { metalness: .22, roughness: .22, emissive: '#168875', emissiveIntensity: .7 }), 0, 0, 0))
       scene.add(g); return g
     })
+    const trailGeometry = new THREE.OctahedronGeometry(.13)
+    const trail = Array.from({ length: 18 }, () => {
+      const particle = new THREE.Mesh(trailGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }))
+      particle.visible = false; scene.add(particle)
+      return { particle, life: 0 }
+    })
+    let trailIndex = 0, trailTimer = 0
     const decorations = new THREE.Group(); scene.add(decorations)
     let disposed = false
     const addModel = (name: string, place: (model: THREE.Object3D) => void) => {
@@ -461,6 +469,19 @@ export function ArenaScene(props: Props) {
         if (updated.phase === 'finished' && !finished) { finished = true; p.onFinish(state.player.score) }
       }
       const preview = p.mode === 'preview'
+      trailTimer -= dt
+      if (!preview && p.mode === 'playing' && p.trailColor && !p.paused && trailTimer <= 0
+        && Math.hypot(state.player.velocity.x, state.player.velocity.z) > .4) {
+        const t = trail[trailIndex++ % trail.length]
+        t.life = .65; t.particle.position.set(state.player.position.x, state.player.position.y + .22, state.player.position.z)
+        t.particle.material.color.set(p.trailColor); trailTimer = .035
+      }
+      for (const t of trail) {
+        t.life = Math.max(0, t.life - dt)
+        t.particle.visible = !!p.trailColor && p.mode === 'playing' && t.life > 0
+        t.particle.material.opacity = t.life / .65
+        t.particle.scale.setScalar(Math.max(.01, t.life / .65))
+      }
       const all = [state.player, ...state.bots]
       const remote = preview ? [] : p.remotes
       actors.forEach((a, i) => {

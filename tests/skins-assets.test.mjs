@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { skins, isSkinId, loadSkin, saveSkin, addProgress, loadProgress, isSkinUnlocked } from '../src/skins.ts'
+import { loadSeason, saveSeason, claimReward } from '../src/season.ts'
 
 const models = new URL('../public/models/', import.meta.url)
 
@@ -65,13 +66,16 @@ test('skin selection persists and falls back when storage is invalid or unavaila
     assert.equal(loadSkin(), 'mossbyte')
     assert.equal(addProgress(99), 99)
     assert.equal(isSkinUnlocked('stikerpo', loadProgress()), false)
-    assert.equal(addProgress(1), 100)
-    saveSkin('stikerpo')
-    assert.equal(loadSkin(), 'stikerpo')
+    assert.equal(addProgress(101), 200)
     assert.equal(isSkinUnlocked('elipopeli', loadProgress()), false)
-    assert.equal(addProgress(150), 250)
+    saveSeason(claimReward('skin-elipopeli', loadProgress(), loadSeason()))
     saveSkin('elipopeli')
     assert.equal(loadSkin(), 'elipopeli')
+    assert.equal(isSkinUnlocked('stikerpo', loadProgress()), false)
+    assert.equal(addProgress(300), 500)
+    saveSeason(claimReward('skin-stikerpo', loadProgress(), loadSeason()))
+    saveSkin('stikerpo')
+    assert.equal(loadSkin(), 'stikerpo')
     saveSkin('mossbyte')
     assert.equal(loadSkin(), 'mossbyte')
     saveSkin('not-a-skin')

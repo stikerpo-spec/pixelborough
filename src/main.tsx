@@ -1,15 +1,17 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronRight, Clock3, Copy, Download, Expand, Gamepad2, Keyboard, Layers3, LogOut, Palette, Play, RotateCcw, Sparkles, Trophy, UsersRound, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronRight, Clock3, Copy, Download, Expand, Gamepad2, Keyboard, Layers3, LogOut, Palette, Play, RotateCcw, Sparkles, Ticket, Trophy, UsersRound, X } from 'lucide-react'
 import type { Mode, SceneSnapshot } from './ArenaScene'
 import { ArenaRoom, loadLeaderboard, recordScore, type LeaderboardEntry, type RemotePlayer, type RoomStatus } from './multiplayer'
 import { ORB_SPAWNS, ROUND_SECONDS } from './simulation'
 import { SkinPicker } from './SkinPicker'
-import { addProgress, isSkinUnlocked, loadProgress, loadSkin, skins } from './skins'
+import { SeasonPass } from './SeasonPass'
+import { canClaim, equippedReward, loadSeason, rewards, saveSeason, type SeasonProfile } from './season'
+import { addProgress, loadProgress, loadSkin, skins } from './skins'
 import { getPlayerValue, setPlayerValue } from './storage'
 import './style.css'
 
-type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | 'updates' | null
+type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | 'updates' | 'season' | null
 const ArenaScene = lazy(() => import('./ArenaScene').then(m => ({ default: m.ArenaScene })))
 const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false, crouch: false, tag: false }
 const initialSnapshot: SceneSnapshot = { score: 0, remaining: 120, standings: [] }
@@ -42,6 +44,11 @@ function App() {
   const [name, setName] = useState(loadName)
   const [skin, setSkin] = useState(loadSkin)
   const [progress, setProgress] = useState(loadProgress)
+  const [season, setSeason] = useState(loadSeason)
+  function changeSeason(next: SeasonProfile) {
+    const merged = { ...next, skin: loadSeason().skin }
+    saveSeason(merged); setSeason(merged)
+  }
   const [unlocks, setUnlocks] = useState<string[]>([])
   const finishedRun = useRef(false)
   const autoShown = useRef(false)
@@ -147,7 +154,8 @@ function App() {
     const before = loadProgress()
     const total = addProgress(score)
     setProgress(total)
-    setUnlocks(skins.filter(s => !isSkinUnlocked(s.id, before) && isSkinUnlocked(s.id, total)).map(s => s.name))
+    const profile = loadSeason()
+    setUnlocks(rewards.filter(r => !canClaim(r.id, before, profile) && canClaim(r.id, total, profile)).map(r => r.name))
   }
   function start() {
     if (status === 'hosting') room.current?.startRound()
@@ -195,6 +203,7 @@ function App() {
       <nav className="nav" aria-label="Spielnavigation">
         <button aria-label="Arena" title="Arena" className={!modal || modal === 'pause' ? 'current' : ''} onClick={() => setModal(mode === 'playing' ? 'pause' : null)}><Layers3 size={18}/><span>Arena</span></button>
         <button aria-label="Skins" title="Skins" className={modal === 'skins' ? 'current' : ''} onClick={() => { if (!inRoom && mode !== 'playing') setModal('skins') }} disabled={inRoom || mode === 'playing'}><Palette size={18}/><span>Skins</span></button>
+        <button aria-label="Season Pass" title="Season Pass" className={modal === 'season' ? 'current' : ''} onClick={() => setModal('season')} disabled={mode === 'playing'}><Ticket size={18}/><span>Season</span></button>
         <button aria-label="Mehrspieler" title="Mehrspieler" className={modal === 'rooms' ? 'current' : ''} onClick={() => setModal('rooms')}><UsersRound size={18}/><span>Mehrspieler</span></button>
         <button aria-label="Rekorde" title="Rekorde" className={modal === 'records' ? 'current' : ''} onClick={() => setModal('records')}><Trophy size={18}/><span>Rekorde</span></button>
       </nav>
@@ -207,6 +216,7 @@ function App() {
     <main className={'stage ' + mode}>
       <Suspense fallback={<div className="scene-loading">3D-Arena wird geladen …</div>}>
         <ArenaScene mode={mode} runId={runId} multiplayer={inRoom} remotes={remotes} touch={touch} skin={skin}
+          trailColor={equippedReward(season.trail, 'trail')?.color}
           taggedAt={taggedAt} onTag={id => room.current?.sendTag(id)} onTagNotice={setTagNotice}
           onPointerUnlock={() => setModal('pause')}
           paused={!!modal && !inRoom} onSnapshot={setSnapshot} onPosition={p => room.current?.update(p)} onFinish={finish}/>
@@ -224,8 +234,8 @@ function App() {
           </div>
           <div className="cover-stats"><span><Clock3 size={16}/> {ROUND_SECONDS} Sek.</span><b/><span><Gamepad2 size={16}/> {inRoom ? 'Mehrspieler' : '3 Bots'}</span><b/><span><Sparkles size={16}/> {ORB_SPAWNS.length} Prismen</span></div>
           <div className="progress-card"><span><Sparkles size={16}/> {progress} Prismen gesammelt</span>
-            <div className="progress-track"><i style={{ width: Math.min(100, progress / (progress < 100 ? 100 : 250) * 100) + '%' }}/></div>
-            <small>{progress < 100 ? 'Noch ' + (100 - progress) + ' bis Stikerpo' : progress < 250 ? 'Noch ' + (250 - progress) + ' bis Elipopeli 256' : 'Beide Spezial-Skins freigeschaltet'}</small>
+            <div className="progress-track"><i style={{ width: Math.min(100, progress / 500 * 100) + '%' }}/></div>
+            <small>Season Pass · Stufe {Math.min(20, Math.floor(progress / 25))} / 20</small>
           </div>
           <button className="lobby-skin" onClick={() => setModal('skins')} disabled={inRoom}
             style={{ '--portrait-accent': activeSkin.accent, '--portrait-main': activeSkin.primary } as React.CSSProperties}>
@@ -266,7 +276,7 @@ function App() {
         <div className="finish-card"><div className="eyebrow"><Trophy size={15}/> RUNDE BEENDET</div>
           <h2>Dein Ergebnis</h2><div className="result-score"><Sparkles size={24}/>{snapshot.score} <small>Prismen</small></div>
           <p className="small-note">Insgesamt {progress} Prismen gesammelt</p>
-          {unlocks.map(name => <p className="unlock-note" role="status" key={name}><Sparkles size={16}/> Freigeschaltet: {name}</p>)}
+          {unlocks.map(name => <p className="unlock-note" role="status" key={name}><Sparkles size={16}/> Im Season Pass abholbar: {name}</p>)}
           <div className="result-list">{snapshot.standings.slice(0, 4).map((s, i) => <div key={i}><span>{i + 1}.</span><b>{s.name}</b><strong>{s.score}</strong></div>)}</div>
           <button className="start-button" onClick={start}><RotateCcw size={18}/> Noch eine Runde</button>
           <button className="subtle-button" onClick={() => setMode('preview')}>Zur Lobby</button>
@@ -283,8 +293,9 @@ function App() {
       <button onClick={() => setModal('controls')}>Hilfe <ChevronRight size={15}/></button>
     </footer>
     {fullError && <div className="toast" role="status">{fullError}</div>}
-    {modal === 'skins' && <SkinPicker selected={skin} progress={progress} onSelect={setSkin} onClose={() => setModal(null)}/>}
-    {modal && modal !== 'skins' && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null) }}>
+    {modal === 'skins' && <SkinPicker selected={skin} progress={progress} onSelect={id => { setSkin(id); setSeason(loadSeason()) }} onClose={() => setModal(null)}/>}
+    {modal === 'season' && <SeasonPass progress={progress} profile={season} onChange={changeSeason} onClose={() => setModal(null)}/>}
+    {modal && modal !== 'skins' && modal !== 'season' && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null) }}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={modalTitle}>
         <button className="close" onClick={() => setModal(null)} aria-label="Schließen"><X size={20}/></button>
         <div className="dialog-kicker"><span/> PRISM RUN</div><h2>{modalTitle}</h2>
@@ -351,6 +362,7 @@ function App() {
         </>}
         {modal === 'profile' && <>
           <p>Dein Name wird auf diesem Gerät gespeichert und in Räumen angezeigt.</p>
+          <p className="small-note">Profilabzeichen · {equippedReward(season.badge, 'badge')?.name || 'Keines ausgewählt'}</p>
           <label className="input-label">Spielername<input value={draftName} maxLength={20} onChange={e => setDraftName(e.target.value)}/></label>
           <button className="dialog-primary" disabled={inRoom} onClick={() => {
             const n = draftName.trim() || 'Runner'; setName(n)
