@@ -1,9 +1,10 @@
 {
-  "version": "1.3.1",
-  "file": "prism-content-1.3.1.json.gz",
-  "sha256": "79fc3fb19c31a9214556199c8fa620074f903689d15882e231f8540f58ce97ee",
+  "version": "1.3.2",
+  "file": "prism-content-1.3.2.json.gz",
+  "sha256": "cde723db3ea364eb181dc16c642dcaa3c46bcaf4f7f4302d2140783c4fb7877b",
   "notes": [
-    "Flimmern auf Emerald Bay ist behoben: Straßenkreuzungen und Plaza überlagern sich nicht mehr.",
-    "Straßenmarkierungen liegen jetzt sauber über der Fahrbahn."
+    "BUG FIXES — Emerald Bay: Prismen erscheinen nicht mehr in Gebäuden oder auf Plattformen.",
+    "BUG FIXES — Der südliche Rallye-Checkpoint liegt jetzt frei neben dem Observatorium.",
+    "BUG FIXES — Das östliche Sprung-Power-up liegt jetzt außerhalb des Marktgebäudes."
   ]
 }

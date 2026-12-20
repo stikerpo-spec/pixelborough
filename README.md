@@ -1,5 +1,10 @@
 # Prism Run Arena
 
+## Fehlerbehebungen 1.3.2
+
+- BUG FIXES: Emerald-Bay-Prismen erscheinen nicht mehr in Gebäuden oder auf Plattformen.
+- BUG FIXES: Der südliche Rallye-Checkpoint und das östliche Sprung-Power-up liegen jetzt frei.
+
 ## Kartenfix 1.3.1
 
 Das Flimmern in Emerald Bay ist behoben. Straßenkreuzungen und Plaza werden als lückenlose, nicht überlappende Flächen gerendert; die Fahrbahnmarkierungen liegen darüber.

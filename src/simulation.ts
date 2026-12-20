@@ -91,11 +91,27 @@ export const EMERALD_BOXES: Box[] = [
 export const EMERALD_ROUTE: Vec3[] = [
   { x: -34, y: .1, z: 0 }, { x: -24, y: .1, z: -16 }, { x: -8, y: .1, z: -35 },
   { x: 10, y: .1, z: -34 }, { x: 34, y: .1, z: -18 }, { x: 34, y: .1, z: 12 },
-  { x: 16, y: .1, z: 35 }, { x: -8, y: .1, z: 34 }, { x: -35, y: .1, z: 20 },
+  { x: 16, y: .1, z: 35 }, { x: -16, y: .1, z: 34 }, { x: -35, y: .1, z: 20 },
   { x: -34, y: .1, z: -2 },
 ]
 export function boxesForMap(mapId: MapId): Box[] { return mapId === 'emerald-bay' ? EMERALD_BOXES : ARENA_BOXES }
 export function routeForMap(mapId: MapId): Vec3[] { return mapId === 'emerald-bay' ? EMERALD_ROUTE : RALLY_ROUTE }
+
+function emeraldOrbSpawns(): Vec3[] {
+  const positions: Vec3[] = []
+  for (let candidate = 0; positions.length < 28 && candidate < 1000; candidate++) {
+    const angle = candidate * 2.399963, radius = 8 + (candidate % 5) * 5.5
+    const position = { x: Math.cos(angle) * radius, y: candidate % 4 === 0 ? 2.1 : .95, z: Math.sin(angle) * radius }
+    // Keep pickups outside buildings, walls, and raised decks so every prism is reachable.
+    const blocked = EMERALD_BOXES.some(b => b.id !== 'floor'
+      && Math.abs(position.x - b.center.x) < b.size.x / 2 + .55
+      && Math.abs(position.z - b.center.z) < b.size.z / 2 + .55
+      && position.y + .55 > b.center.y - b.size.y / 2
+      && position.y - .55 < b.center.y + b.size.y / 2)
+    if (!blocked) positions.push(position)
+  }
+  return positions
+}
 
 export const ARENA_BOXES: Box[] = [
   box('floor', 0, -.5, 0, 44, 1, 44),
@@ -160,14 +176,11 @@ const actor = (id: string, x: number, z: number): Actor => ({
 })
 export function createGame(botCount = 3, gameMode: GameMode = 'collect', mapId: MapId = 'sky-gardens', missionGoal: number | null = null): GameState {
   const mapOrbs = mapId === 'emerald-bay'
-    ? Array.from({ length: 28 }, (_, i) => {
-      const angle = i * 2.399963, radius = 8 + (i % 5) * 5.5
-      return { x: Math.cos(angle) * radius, y: i % 4 === 0 ? 2.1 : .95, z: Math.sin(angle) * radius }
-    })
+    ? emeraldOrbSpawns()
     : ORB_SPAWNS
   const mapPowerups = mapId === 'emerald-bay' ? [
     { id: 'emerald-turbo-north', kind: 'sprint' as const, position: { x: -5, y: .7, z: -34 } },
-    { id: 'emerald-jump-east', kind: 'jump' as const, position: { x: 34, y: .7, z: 1 } },
+    { id: 'emerald-jump-east', kind: 'jump' as const, position: { x: 37, y: .7, z: 1 } },
     { id: 'emerald-turbo-south', kind: 'sprint' as const, position: { x: 14, y: .7, z: 20 } },
     { id: 'emerald-jump-west', kind: 'jump' as const, position: { x: -34, y: .7, z: -1 } },
   ] : POWERUP_SPAWNS

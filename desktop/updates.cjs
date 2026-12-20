@@ -45,6 +45,11 @@ const mapFixNotes = [
   'Flimmern auf Emerald Bay ist behoben: Straßenkreuzungen und Plaza überlagern sich nicht mehr.',
   'Straßenmarkierungen liegen jetzt sauber über der Fahrbahn.',
 ]
+const spawnFixNotes = [
+  'BUG FIXES — Emerald Bay: Prismen erscheinen nicht mehr in Gebäuden oder auf Plattformen.',
+  'BUG FIXES — Der südliche Rallye-Checkpoint liegt jetzt frei neben dem Observatorium.',
+  'BUG FIXES — Das östliche Sprung-Power-up liegt jetzt außerhalb des Marktgebäudes.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -104,7 +109,8 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
   return active
 }
 async function readState(root, bundledVersion) {
-  const notes = bundledVersion === '1.3.1' ? mapFixNotes
+  const notes = bundledVersion === '1.3.2' ? spawnFixNotes
+    : bundledVersion === '1.3.1' ? mapFixNotes
     : bundledVersion === '1.3.0' ? campaignNotes
     : bundledVersion === '1.2.4' ? [...rallyNotes, ...skylineNotes, ...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
     : bundledVersion === '1.2.0' ? initialNotes : bundledVersion === '1.2.1'
