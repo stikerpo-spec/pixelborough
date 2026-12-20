@@ -1,9 +1,10 @@
 {
-  "version": "1.2.1",
-  "file": "prism-content-1.2.1.json.gz",
-  "sha256": "12596713b4eaf60978ec0f286bb7723f863502c8ee943096a725cc11601ef07a",
+  "version": "1.2.2",
+  "file": "prism-content-1.2.2.json.gz",
+  "sha256": "f63eb15e81fab0de35092d6f31e4b2d6dffb3b4438d214f4ad473b4826694da2",
   "notes": [
-    "Neue Hinweise zeigen nach einer Runde, welche Spezial-Skins du freigeschaltet hast.",
-    "Die Lobby zeigt deinen Fortschritt zur nächsten Freischaltung."
+    "Halte F oder die TAG-Taste auf Touch-Geräten gedrückt, um nahe Gegner abzuklatschen.",
+    "Abgeklatschte Spieler sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen.",
+    "Im Mehrspielermodus funktioniert das Abklatschen auch zwischen Spielern."
   ]
 }

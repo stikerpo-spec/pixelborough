@@ -1,5 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs'
 import { isSkinId, type SkinId } from './skins.ts'
+import { canTag, TAG_COOLDOWN, TAG_SECONDS } from './simulation.ts'
 
 export type PlayerState = { x: number; y: number; z: number; score: number }
 export type RemotePlayer = PlayerState & { id: string; name: string; skin: SkinId }
@@ -9,12 +10,17 @@ export type RoomCallbacks = {
   onStatus: (status: RoomStatus, message?: string) => void
   onCode?: (code: string) => void
   onStart?: () => void
+  onTagged?: () => void
+  onTagNotice?: (message: string) => void
 }
 type Message =
   | { kind: 'hello'; name: string; skin: SkinId }
   | { kind: 'state'; state: PlayerState }
   | { kind: 'roster'; players: RemotePlayer[] }
   | { kind: 'start' }
+  | { kind: 'tag'; target: string }
+  | { kind: 'tagged' }
+  | { kind: 'tag-result'; success: boolean }
 
 const initialState: PlayerState = { x: 0, y: 1, z: 0, score: 0 }
 const prefix = 'arena3d-'
@@ -43,6 +49,8 @@ export class ArenaRoom {
   private players = new Map<string, RemotePlayer>()
   private local: RemotePlayer = { ...initialState, id: '', name: 'Runner', skin: 'stikerpo' }
   private hosting = false
+  private tagReady = new Map<string, number>()
+  private taggedUntil = new Map<string, number>()
   private generation = 0
   private cancelPending: ((error: Error) => void) | null = null
   private callbacks: RoomCallbacks
@@ -70,6 +78,7 @@ export class ArenaRoom {
     for (const conn of this.connections.values()) conn.close()
     this.connections.clear()
     this.players.clear()
+    this.tagReady.clear(); this.taggedUntil.clear()
     this.hosting = false
     peer?.destroy()
     this.callbacks.onPlayers([])
@@ -92,6 +101,8 @@ export class ArenaRoom {
           this.players.set(conn.peer, { ...this.players.get(conn.peer)!, ...state })
           this.broadcast()
         }
+      } else if (m.kind === 'tag' && typeof m.target === 'string') {
+        this.processTag(conn.peer, m.target)
       }
     })
     const remove = () => {
@@ -187,6 +198,11 @@ export class ArenaRoom {
           if (generation !== this.generation || !data || typeof data !== 'object') return
           const m = data as Partial<Message>
           if (m.kind === 'start') { this.callbacks.onStart?.(); return }
+          if (m.kind === 'tagged') { this.callbacks.onTagged?.(); return }
+          if (m.kind === 'tag-result') {
+            this.callbacks.onTagNotice?.(m.success ? 'Gegner abgeklatscht!' : 'Abklatschen nicht möglich.')
+            return
+          }
           if (m.kind !== 'roster' || !Array.isArray(m.players)) return
           this.players.clear()
           for (const p of m.players.slice(0, 8)) {
@@ -227,10 +243,33 @@ export class ArenaRoom {
   /** Call at a modest rate, e.g. 10 times per second while playing. */
   startRound() {
     if (!this.hosting) return
+    this.tagReady.clear(); this.taggedUntil.clear()
     for (const conn of this.connections.values()) {
       if (conn.open) conn.send({ kind: 'start' } satisfies Message)
     }
     this.callbacks.onStart?.()
+  }
+
+  private processTag(source: string, target: string) {
+    if (!this.hosting) return
+    const now = performance.now()
+    const a = this.players.get(source), b = this.players.get(target)
+    const success = !!a && !!b && source !== target && canTag(a, b)
+      && (this.tagReady.get(source) || 0) <= now && (this.taggedUntil.get(source) || 0) <= now
+      && (this.taggedUntil.get(target) || 0) <= now
+    if (success) {
+      this.tagReady.set(source, now + TAG_COOLDOWN * 1000)
+      this.taggedUntil.set(target, now + TAG_SECONDS * 1000)
+      if (target === this.local.id) this.callbacks.onTagged?.()
+      else this.connections.get(target)?.send({ kind: 'tagged' } satisfies Message)
+    }
+    if (source === this.local.id) this.callbacks.onTagNotice?.(success ? 'Gegner abgeklatscht!' : 'Abklatschen nicht möglich.')
+    else this.connections.get(source)?.send({ kind: 'tag-result', success } satisfies Message)
+  }
+
+  sendTag(target: string) {
+    if (this.hosting) this.processTag(this.local.id, target)
+    else if (this.hostConnection?.open) this.hostConnection.send({ kind: 'tag', target } satisfies Message)
   }
 
   /** Call at a modest rate, e.g. 10 times per second while playing. */

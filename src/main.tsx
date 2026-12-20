@@ -11,7 +11,7 @@ import './style.css'
 
 type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | 'updates' | null
 const ArenaScene = lazy(() => import('./ArenaScene').then(m => ({ default: m.ArenaScene })))
-const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false, crouch: false }
+const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false, crouch: false, tag: false }
 const initialSnapshot: SceneSnapshot = { score: 0, remaining: 120, standings: [] }
 function loadName() {
   return getPlayerValue('prism-run.name')?.slice(0, 20) || 'Runner'
@@ -54,6 +54,8 @@ function App() {
   const [snapshot, setSnapshot] = useState(initialSnapshot)
   const [records, setRecords] = useState<LeaderboardEntry[]>(loadLeaderboard)
   const [touch, setTouch] = useState(emptyTouch)
+  const [taggedAt, setTaggedAt] = useState(0)
+  const [tagNotice, setTagNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const [fullError, setFullError] = useState('')
   const [update, setUpdate] = useState<UpdateStatus | null>(initialUpdate)
@@ -63,6 +65,11 @@ function App() {
   const nameRef = useRef(name); nameRef.current = name
   const skinRef = useRef(skin); skinRef.current = skin
   const modeRef = useRef(mode); modeRef.current = mode
+  useEffect(() => {
+    if (!tagNotice) return
+    const timer = window.setTimeout(() => setTagNotice(''), 2400)
+    return () => window.clearTimeout(timer)
+  }, [tagNotice])
   const inRoom = status === 'hosting' || status === 'joined'
   const activeSkin = skins.find(item => item.id === skin) || skins[0]
   async function checkUpdates() {
@@ -94,6 +101,7 @@ function App() {
   function begin() {
     finishedRun.current = false
     setUnlocks([])
+    setTagNotice('')
     setSnapshot(initialSnapshot); setRunId(n => n + 1); setTouch(emptyTouch)
     setModal(null); setMode('playing')
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -111,6 +119,8 @@ function App() {
       },
       onCode: setRoomCode,
       onStart: begin,
+      onTagged: () => { if (modeRef.current === 'playing') setTaggedAt(n => n + 1) },
+      onTagNotice: setTagNotice,
     })
     room.current = r
     return () => { r.close(); room.current = null }
@@ -197,6 +207,7 @@ function App() {
     <main className={'stage ' + mode}>
       <Suspense fallback={<div className="scene-loading">3D-Arena wird geladen …</div>}>
         <ArenaScene mode={mode} runId={runId} multiplayer={inRoom} remotes={remotes} touch={touch} skin={skin}
+          taggedAt={taggedAt} onTag={id => room.current?.sendTag(id)} onTagNotice={setTagNotice}
           onPointerUnlock={() => setModal('pause')}
           paused={!!modal && !inRoom} onSnapshot={setSnapshot} onPosition={p => room.current?.update(p)} onFinish={finish}/>
       </Suspense>
@@ -233,6 +244,8 @@ function App() {
           {snapshot.standings.slice(0, 4).map((s, i) => <p key={i} className={s.name === 'Du' ? 'you' : ''}><span>{i + 1}</span><b>{s.name}</b><strong>{s.score}</strong></p>)}
         </div>
         <div className="reticle" aria-hidden="true"/>
+        {tagNotice && <div className="tag-notice" role="status">{tagNotice}</div>}
+        {!!snapshot.taggedRemaining && <div className="tag-status">Sammelpause {snapshot.taggedRemaining.toFixed(1)} s</div>}
         <button className="pause-button" onClick={() => setModal('pause')}>Ⅱ <span>Pause</span></button>
         <div className="touch-controls">
           <div className="touch-pad">
@@ -242,6 +255,7 @@ function App() {
             {control('Rechts', <ArrowRight/>, { strafe: 1 }, { strafe: 0 })}
           </div>
           <div className="touch-actions">
+            {control('Abklatschen', <span>TAG</span>, { tag: true }, { tag: false })}
             {control('Sprinten', <span>SPRINT</span>, { sprint: true }, { sprint: false })}
             {control('Ducken und Rutschen', <span>DUCKEN</span>, { crouch: true }, { crouch: false })}
             {control('Springen', <span>SPRUNG</span>, { jump: true }, { jump: false })}
@@ -282,6 +296,7 @@ function App() {
             <div><b>Sprinten</b><span>Umschalt gedrückt halten</span></div>
             <div><b>Ducken / Rutschen</b><span>Strg oder C</span></div>
             <div><b>Kamera drehen</b><span>Maus / Q / E</span></div>
+            <div><b>Abklatschen</b><span>F / TAG</span></div>
             <div><b>Vollbild</b><span>F11</span></div>
             <div><b>Pause</b><span>Esc</span></div>
           </div>

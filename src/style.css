@@ -228,3 +228,10 @@ input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: 
 .progress-track i { display: block; height: 100%; background: #82e5cf; border-radius: inherit }
 .update-notes { padding-left: 20px; color: #c6d6e5; line-height: 1.55 }
 .unlock-note { display: flex; align-items: center; gap: 7px; color: #a4f6df; font-weight: 800 }
+.tag-notice, .tag-status {
+  position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none;
+  padding: 8px 14px; border-radius: 12px; background: #193744ed; color: #b6f5e1;
+  font-size: 14px; font-weight: 800; border: 1px solid #78cfbd; white-space: nowrap;
+}
+.tag-notice { top: 21% }
+.tag-status { top: 27%; color: #ffdd9e; border-color: #e5b675 }

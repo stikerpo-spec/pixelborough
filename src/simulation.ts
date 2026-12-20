@@ -4,15 +4,23 @@
  */
 export type Vec3 = { x: number; y: number; z: number }
 export type Box = { id: string; center: Vec3; size: Vec3 }
-export type Input = { forward: number; strafe: number; jump: boolean; yaw: number; sprint?: boolean; crouch?: boolean }
+export type Input = { forward: number; strafe: number; jump: boolean; yaw: number; sprint?: boolean; crouch?: boolean; tag?: boolean }
 export type Actor = {
   id: string; position: Vec3; velocity: Vec3; grounded: boolean; score: number; yaw: number; crouched?: boolean
+  taggedRemaining: number; tagCooldown: number
 }
 export type Orb = { id: string; position: Vec3; active: boolean; respawn: number }
 export type GameState = {
   player: Actor; bots: Actor[]; orbs: Orb[]; elapsed: number; remaining: number
   phase: 'playing' | 'finished'; jumpHeld: boolean; coyoteRemaining: number; jumpBufferRemaining: number
   slideRemaining: number; crouchHeld: boolean
+  tagHeld: boolean; tagEvent: number; tagMessage: string
+}
+export const TAG_DISTANCE = 1.35
+export const TAG_SECONDS = 2.5
+export const TAG_COOLDOWN = 5
+export function canTag(a: Vec3, b: Vec3): boolean {
+  return Math.hypot(a.x - b.x, a.z - b.z) <= TAG_DISTANCE && Math.abs(a.y - b.y) < 1.4
 }
 export const ROUND_SECONDS = 120
 export const ACTOR_RADIUS = .32
@@ -71,7 +79,7 @@ export const ORB_SPAWNS: Vec3[] = [
 ]
 const actor = (id: string, x: number, z: number): Actor => ({
   id, position: { x, y: .001, z }, velocity: { x: 0, y: 0, z: 0 },
-  grounded: false, score: 0, yaw: 0, crouched: false,
+  grounded: false, score: 0, yaw: 0, crouched: false, taggedRemaining: 0, tagCooldown: 0,
 })
 export function createGame(botCount = 3): GameState {
   const starts = [[-16, 8], [16, -9], [-4, -16], [6, 17], [-18, -4], [18, 3]]
@@ -81,6 +89,7 @@ export function createGame(botCount = 3): GameState {
     orbs: ORB_SPAWNS.map((p, i) => ({ id: 'orb-' + i, position: { ...p }, active: true, respawn: 0 })),
     elapsed: 0, remaining: ROUND_SECONDS, phase: 'playing', jumpHeld: false,
     coyoteRemaining: 0, jumpBufferRemaining: 0, slideRemaining: 0, crouchHeld: false,
+    tagHeld: false, tagEvent: 0, tagMessage: '',
   }
 }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
@@ -158,6 +167,8 @@ export function stepGame(state: GameState, input: Input, dt: number): GameState 
   if (input.jump && !state.jumpHeld) state.jumpBufferRemaining = JUMP_BUFFER_SECONDS
   state.jumpHeld = input.jump
   let crouchPressed = !!input.crouch && !state.crouchHeld
+  state.tagHeld = !!input.tag
+  let tryTag = !!input.tag
   state.crouchHeld = !!input.crouch
   while (left > EPS) {
     const h = Math.min(.02, left)
@@ -189,6 +200,28 @@ export function stepGame(state: GameState, input: Input, dt: number): GameState 
       const b = botInput(bot, state, i)
       moveActor(bot, b.forward, b.strafe, b.jump, b.yaw, h)
     })
+    for (const a of [state.player, ...state.bots]) {
+      a.taggedRemaining = Math.max(0, a.taggedRemaining - h)
+      a.tagCooldown = Math.max(0, a.tagCooldown - h)
+    }
+    const tag = (source: Actor, target: Actor) => {
+      if (source.tagCooldown > 0 || source.taggedRemaining > 0 || target.taggedRemaining > 0 || !canTag(source.position, target.position)) return false
+      source.tagCooldown = TAG_COOLDOWN
+      target.taggedRemaining = TAG_SECONDS
+      if (source === state.player || target === state.player) {
+        state.tagEvent++
+        state.tagMessage = source === state.player ? 'Gegner abgeklatscht!' : 'Abgeklatscht! Kurz keine Prismen sammeln.'
+      }
+      return true
+    }
+    if (tryTag) {
+      const nearest = state.bots.filter(b => canTag(state.player.position, b.position))
+        .sort((a, b) => Math.hypot(a.position.x - state.player.position.x, a.position.z - state.player.position.z)
+          - Math.hypot(b.position.x - state.player.position.x, b.position.z - state.player.position.z))
+      if (nearest[0]) tag(state.player, nearest[0])
+      tryTag = false
+    }
+    for (const bot of state.bots) tag(bot, state.player)
     for (const orb of state.orbs) {
       if (!orb.active) {
         orb.respawn -= h
@@ -196,6 +229,7 @@ export function stepGame(state: GameState, input: Input, dt: number): GameState 
       }
       if (!orb.active) continue
       const collector = [state.player, ...state.bots].find(a => {
+        if (a.taggedRemaining > 0) return false
         const p = a.position
         return Math.hypot(p.x - orb.position.x, p.z - orb.position.z) < .85 &&
           orb.position.y > p.y - .15 && orb.position.y < p.y + ACTOR_HEIGHT + .3

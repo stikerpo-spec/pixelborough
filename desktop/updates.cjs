@@ -13,6 +13,11 @@ const contentNotes = [
   'Neue Hinweise zeigen nach einer Runde, welche Spezial-Skins du freigeschaltet hast.',
   'Die Lobby zeigt deinen Fortschritt zur nächsten Freischaltung.',
 ]
+const tagNotes = [
+  'Halte F oder die TAG-Taste auf Touch-Geräten gedrückt, um nahe Gegner abzuklatschen.',
+  'Abgeklatschte Spieler sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen.',
+  'Im Mehrspielermodus funktioniert das Abklatschen auch zwischen Spielern.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -72,7 +77,9 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
   return active
 }
 async function readState(root, bundledVersion) {
-  let active = { version: bundledVersion, notes: bundledVersion === '1.2.0' ? initialNotes : [...contentNotes, ...initialNotes], index: null }
+  const notes = bundledVersion === '1.2.0' ? initialNotes : bundledVersion === '1.2.1'
+    ? [...contentNotes, ...initialNotes] : [...tagNotes, ...contentNotes, ...initialNotes]
+  let active = { version: bundledVersion, notes, index: null }
   try {
     const saved = JSON.parse(await fs.readFile(path.join(root, 'active.json'), 'utf8'))
     if (isNewer(saved.version, bundledVersion) && Array.isArray(saved.notes)) {

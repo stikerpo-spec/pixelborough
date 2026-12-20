@@ -3,13 +3,13 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { ARENA_BOXES, createGame, stepGame, type GameState, type Input } from './simulation'
+import { ARENA_BOXES, canTag, createGame, stepGame, TAG_COOLDOWN, TAG_SECONDS, type GameState, type Input } from './simulation'
 import type { RemotePlayer } from './multiplayer'
 import { type SkinId, skins } from './skins'
 import modelUrls from 'virtual:prism-models'
 
 export type Mode = 'preview' | 'playing' | 'finished'
-export type SceneSnapshot = { score: number; remaining: number; standings: { name: string; score: number }[] }
+export type SceneSnapshot = { score: number; remaining: number; standings: { name: string; score: number }[]; taggedRemaining?: number; tagCooldown?: number }
 type Props = {
   mode: Mode
   runId: number
@@ -18,7 +18,10 @@ type Props = {
   onSnapshot: (snapshot: SceneSnapshot) => void
   onPosition: (p: { x: number; y: number; z: number; score: number }) => void
   onFinish: (score: number) => void
-  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean }
+  onTag: (id: string) => void
+  onTagNotice: (message: string) => void
+  taggedAt: number
+  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean; tag: boolean }
   paused: boolean
   skin: SkinId
   onPointerUnlock: () => void
@@ -368,16 +371,18 @@ export function ArenaScene(props: Props) {
     const keys = new Set<string>()
     let yaw = 0, pitch = 0, drag = false, pointerX = 0, pointerY = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
     let hadPointerLock = false
+    let lastTagEvent = 0, lastTaggedAt = live.current.taggedAt
     const input = (): Input => ({
       forward: Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + live.current.touch.forward,
       strafe: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + live.current.touch.strafe,
       jump: keys.has('Space') || live.current.touch.jump,
       sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || live.current.touch.sprint,
       crouch: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC') || live.current.touch.crouch, yaw,
+      tag: keys.has('KeyF') || live.current.touch.tag,
     })
     const keyDown = (e: KeyboardEvent) => {
       if (live.current.mode !== 'playing' || live.current.paused || (e.target instanceof HTMLElement && ['INPUT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName))) return
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'KeyF', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault(); keys.add(e.code)
       }
     }
@@ -430,10 +435,29 @@ export function ArenaScene(props: Props) {
         loadedBeacon.rotation.y = time * .00018
         loadedBeacon.position.y = 4.9 + Math.sin(time * .0014) * .13
       }
-      if (currentRun !== p.runId) { currentRun = p.runId; yaw = 0; pitch = 0; finished = false; keys.clear() }
+      if (currentRun !== p.runId) {
+        currentRun = p.runId; yaw = 0; pitch = 0; finished = false; keys.clear()
+        lastTagEvent = 0; lastTaggedAt = p.taggedAt
+      }
       if (p.mode === 'playing' && !p.paused && state.phase === 'playing') {
+        if (p.taggedAt !== lastTaggedAt) {
+          lastTaggedAt = p.taggedAt
+          state.player.taggedRemaining = TAG_SECONDS
+          p.onTagNotice('Abgeklatscht! Kurz keine Prismen sammeln.')
+        }
         yaw += (Number(keys.has('KeyQ')) - Number(keys.has('KeyE')) + p.touch.turn) * dt * 2.1
-        const updated = stepGame(state, input(), dt)
+        const controls = input()
+        if (p.multiplayer && controls.tag && state.player.tagCooldown <= 0 && state.player.taggedRemaining <= 0) {
+          const target = p.remotes.filter(r => canTag(state.player.position, r))
+            .sort((a, b) => Math.hypot(a.x - state.player.position.x, a.z - state.player.position.z)
+              - Math.hypot(b.x - state.player.position.x, b.z - state.player.position.z))[0]
+          if (target) { state.player.tagCooldown = TAG_COOLDOWN; p.onTag(target.id) }
+        }
+        const updated = stepGame(state, controls, dt)
+        if (state.tagEvent !== lastTagEvent) {
+          lastTagEvent = state.tagEvent
+          p.onTagNotice(state.tagMessage)
+        }
         if (updated.phase === 'finished' && !finished) { finished = true; p.onFinish(state.player.score) }
       }
       const preview = p.mode === 'preview'
@@ -515,7 +539,8 @@ export function ArenaScene(props: Props) {
       }
       if (time - snapshotAt > 100 && !preview) {
         snapshotAt = time
-        p.onSnapshot({ score: state.player.score, remaining: state.remaining, standings: [
+        p.onSnapshot({ score: state.player.score, remaining: state.remaining,
+          taggedRemaining: state.player.taggedRemaining, tagCooldown: state.player.tagCooldown, standings: [
           { name: 'Du', score: state.player.score }, ...state.bots.map((b, i) => ({ name: botNames[i], score: b.score })),
           ...remote.map(r => ({ name: r.name, score: r.score })),
         ].sort((a, b) => b.score - a.score) })

@@ -14,8 +14,11 @@ Die portable EXE aus dem Windows-Build starten. Die App öffnet sich im Vollbild
 | Rutschen | Beim Sprinten Strg oder C drücken |
 | Springen | Leertaste |
 | Kamera | Maus oder Q / E |
+| Abklatschen | F oder TAG auf Touch-Geräten |
 
 Prismen aus abgeschlossenen Runden zählen zur Sammlung. Stikerpo wird ab 100, Elipopeli 256 ab 250 Prismen freigeschaltet. Die anderen drei Skins sind sofort verfügbar. Fortschritt und Auswahl bleiben auf diesem Gerät gespeichert.
+
+Halte F oder TAG gedrückt, um nahe Gegner abzuklatschen. Sie sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen. Nach einem erfolgreichen Abklatschen gilt eine Pause von fünf Sekunden.
 
 ## Updates
 
