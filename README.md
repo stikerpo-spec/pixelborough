@@ -15,7 +15,7 @@ Die Windows-App startet im Vollbild. Mit F11 lässt sich das Vollbild umschalten
 
 Die Windows-App prüft beim Start und alle 30 Minuten auf eine neuere GitHub-Version. Unter **Spiel-Updates** kann die neue portable EXE heruntergeladen werden. Nach dem Download das Spiel schließen und die neue EXE starten. Eine laufende Datei wird nicht automatisch ersetzt.
 
-Der GitHub-Workflow veröffentlicht bei Änderungen auf `main` eine Windows-Version. Die letzte Zahl der Versionsnummer entspricht der Laufnummer des Workflows. Lokal gebaute Versionen verwenden die Versionsnummer aus `package.json`.
+Der GitHub-Workflow baut bei Änderungen auf `main` eine Windows-Version. Für die Anzeige im Spiel wird die fertige EXE anschließend als GitHub Release mit passendem Versions-Tag veröffentlicht. Die letzte Zahl der Versionsnummer entspricht der Laufnummer des Workflows. Lokal gebaute Versionen verwenden die Versionsnummer aus `package.json`.
 
 ## Figuren und Arena
 
