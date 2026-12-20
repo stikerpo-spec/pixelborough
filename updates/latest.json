@@ -1,13 +1,9 @@
 {
-  "version": "1.3.0",
-  "file": "prism-content-1.3.0.json.gz",
-  "sha256": "c18ec6e5d04312bee7308d1c3ac9def46e951311e337edf59383fcdb07c0d92d",
+  "version": "1.3.1",
+  "file": "prism-content-1.3.1.json.gz",
+  "sha256": "79fc3fb19c31a9214556199c8fa620074f903689d15882e231f8540f58ce97ee",
   "notes": [
-    "Emerald Bay bringt eine große Stadtinsel mit mehreren Vierteln und Sammelrouten ins Spiel.",
-    "Die sechs Kapitel der Solo-Kampagne verbinden Sammelmissionen, Rallye-Checkpoints und Bot-Kämpfe. Fortschritt und Bestwerte bleiben auf dem Gerät gespeichert.",
-    "Der Prism-Blaster bietet drei Waffen, Munition, Nachladen, Trefferpunkte und Bot-Gegner.",
-    "Im letzten Kampagnenkapitel wartet Stikerpo als Boss mit eigener Lebensanzeige.",
-    "Account- und Clan-Funktionen mit Einladungen per Spielname, Clan-Rangliste und 50-Smaragd-Gründung werden nach Einrichtung eines kostenlosen Supabase-Projekts aktiv.",
-    "Shooter und Kampagne sind Solo-Modi. PeerJS-Räume bleiben auf Sammel- und Rallye-Runden mit bis zu acht Spielern begrenzt; eine dauerhaft gemeinsame offene Online-Welt ist nicht enthalten."
+    "Flimmern auf Emerald Bay ist behoben: Straßenkreuzungen und Plaza überlagern sich nicht mehr.",
+    "Straßenmarkierungen liegen jetzt sauber über der Fahrbahn."
   ]
 }

@@ -41,6 +41,10 @@ const campaignNotes = [
   'Account- und Clan-Funktionen mit Einladungen per Spielname, Clan-Rangliste und 50-Smaragd-Gründung werden nach Einrichtung eines kostenlosen Supabase-Projekts aktiv.',
   'Shooter und Kampagne sind Solo-Modi. PeerJS-Räume bleiben auf Sammel- und Rallye-Runden mit bis zu acht Spielern begrenzt; eine dauerhaft gemeinsame offene Online-Welt ist nicht enthalten.',
 ]
+const mapFixNotes = [
+  'Flimmern auf Emerald Bay ist behoben: Straßenkreuzungen und Plaza überlagern sich nicht mehr.',
+  'Straßenmarkierungen liegen jetzt sauber über der Fahrbahn.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -100,7 +104,8 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
   return active
 }
 async function readState(root, bundledVersion) {
-  const notes = bundledVersion === '1.3.0' ? campaignNotes
+  const notes = bundledVersion === '1.3.1' ? mapFixNotes
+    : bundledVersion === '1.3.0' ? campaignNotes
     : bundledVersion === '1.2.4' ? [...rallyNotes, ...skylineNotes, ...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
     : bundledVersion === '1.2.0' ? initialNotes : bundledVersion === '1.2.1'
     ? [...contentNotes, ...initialNotes] : bundledVersion === '1.2.2'

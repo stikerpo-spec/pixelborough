@@ -232,18 +232,38 @@ function buildEmeraldBay(scene: THREE.Scene) {
   const asphalt = material('#263b4a', { roughness: .96 })
   const roadLine = material('#f0d093', { emissive: '#6b4a19', emissiveIntensity: .16, roughness: .8 })
   const pavement = material('#8297a2', { roughness: .88 })
-  const groundPlane = (width: number, depth: number, x: number, z: number, mat: THREE.Material) => {
-    const piece = mesh(new THREE.PlaneGeometry(width, depth), mat, x, .024, z, false)
-    piece.rotation.x = -Math.PI / 2; arena.add(piece)
+  const tiledSurface = (
+    xEdges: number[], zEdges: number[], y: number, mat: THREE.Material,
+    contains: (x: number, z: number) => boolean,
+  ) => {
+    const positions: number[] = [], indices: number[] = []
+    for (let xi = 0; xi < xEdges.length - 1; xi++) for (let zi = 0; zi < zEdges.length - 1; zi++) {
+      const x0 = xEdges[xi], x1 = xEdges[xi + 1], z0 = zEdges[zi], z1 = zEdges[zi + 1]
+      if (!contains((x0 + x1) / 2, (z0 + z1) / 2)) continue
+      const start = positions.length / 3
+      // Build one shared, non-overlapping surface so intersecting city roads cannot z-fight.
+      positions.push(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0)
+      indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geometry.setIndex(indices); geometry.computeVertexNormals()
+    arena.add(mesh(geometry, mat, 0, 0, 0, false))
   }
-  // Four districts meet around a generous central plaza and a broad cross-town road.
-  groundPlane(80, 10, 0, 0, asphalt); groundPlane(10, 80, 0, 0, asphalt)
-  groundPlane(80, 4, 0, -20, asphalt); groundPlane(80, 4, 0, 20, asphalt)
-  groundPlane(4, 80, -20, 0, asphalt); groundPlane(4, 80, 20, 0, asphalt)
-  groundPlane(25, 25, 0, 0, material('#3e877c', { roughness: .7, emissive: '#0e352d', emissiveIntensity: .15 }))
-  for (const [x, z, w, d] of [[0, -5.2, 80, .1], [0, 5.2, 80, .1], [-5.2, 0, .1, 80], [5.2, 0, .1, 80]] as const) {
-    groundPlane(w, d, x, z, roadLine)
-  }
+  // Four districts meet around a central plaza. Cell boundaries partition every surface,
+  // so asphalt, plaza, and paint never compete at the same depth.
+  const roadEdges = [-40, -22, -18, -12.5, -5, 5, 12.5, 18, 22, 40]
+  tiledSurface(roadEdges, roadEdges, .08, asphalt, (x, z) => {
+    const mainRoad = Math.abs(x) < 5 || Math.abs(z) < 5
+    const sideRoad = (Math.abs(x) > 18 && Math.abs(x) < 22) || (Math.abs(z) > 18 && Math.abs(z) < 22)
+    const plaza = Math.abs(x) < 12.5 && Math.abs(z) < 12.5
+    return (mainRoad || sideRoad) && !plaza
+  })
+  tiledSurface([-12.5, 12.5], [-12.5, 12.5], .08,
+    material('#3e877c', { roughness: .7, emissive: '#0e352d', emissiveIntensity: .15 }), () => true)
+  const lineEdges = [-40, -5.25, -5.15, 5.15, 5.25, 40]
+  tiledSurface(lineEdges, lineEdges, .12, roadLine, (x, z) =>
+    Math.abs(Math.abs(x) - 5.2) < .05 || Math.abs(Math.abs(z) - 5.2) < .05)
   for (const [x, z] of [[-34, -34], [34, -34], [-34, 34], [34, 34]] as const) {
     arena.add(block(9, .18, 9, pavement, x, .1, z, .24))
   }

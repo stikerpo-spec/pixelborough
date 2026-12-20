@@ -1,5 +1,9 @@
 # Prism Run Arena
 
+## Kartenfix 1.3.1
+
+Das Flimmern in Emerald Bay ist behoben. Straßenkreuzungen und Plaza werden als lückenlose, nicht überlappende Flächen gerendert; die Fahrbahnmarkierungen liegen darüber.
+
 ## Ausbau 1.3.0
 
 Im Finale der Kampagne kämpfst du in Emerald Bay gegen Stikerpo, den Boss mit eigener Lebensanzeige.
