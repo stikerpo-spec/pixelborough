@@ -168,14 +168,14 @@ export function createGame(botCount = 3, gameMode: GameMode = 'collect', mapId: 
   const mapPowerups = mapId === 'emerald-bay' ? [
     { id: 'emerald-turbo-north', kind: 'sprint' as const, position: { x: -5, y: .7, z: -34 } },
     { id: 'emerald-jump-east', kind: 'jump' as const, position: { x: 34, y: .7, z: 1 } },
-    { id: 'emerald-turbo-south', kind: 'sprint' as const, position: { x: 2, y: .7, z: 24 } },
+    { id: 'emerald-turbo-south', kind: 'sprint' as const, position: { x: 14, y: .7, z: 20 } },
     { id: 'emerald-jump-west', kind: 'jump' as const, position: { x: -34, y: .7, z: -1 } },
   ] : POWERUP_SPAWNS
   const starts = mapId === 'emerald-bay'
     ? [[-34, 3], [34, -3], [-4, -34], [4, 34], [-34, 18], [34, -18]]
     : [[-16, 8], [16, -9], [-4, -16], [6, 17], [-18, -4], [18, 3]]
   const bossMission = gameMode === 'shooter' && missionGoal === 1
-  const bots = (bossMission ? [[2, 15]] : starts.slice(0, Math.max(0, Math.min(6, Math.floor(botCount)))))
+  const bots = (bossMission ? [[4, 20]] : starts.slice(0, Math.max(0, Math.min(6, Math.floor(botCount)))))
     .map(([x, z], i) => actor('bot-' + i, x, z))
   if (bossMission && bots[0]) { bots[0].isBoss = true; bots[0].maxHealth = 200; bots[0].health = 200; bots[0].botFireRemaining = .9 }
   return {
