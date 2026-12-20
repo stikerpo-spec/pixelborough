@@ -1,11 +1,11 @@
 {
-  "version": "1.2.3",
-  "file": "prism-content-1.2.3.json.gz",
-  "sha256": "c6c9af5a6086ffb90d3ca2e57c490bcfa028b732efdbc7de639cff2dbbe8afa6",
+  "version": "1.2.4",
+  "file": "prism-content-1.2.4.json.gz",
+  "sha256": "cde01f6d93ed6286f4f4779e238ac79753a2ed397c72d653d243e5bb7d754d22",
   "notes": [
-    "Season Pass mit 20 kostenlosen Stufen und abholbaren Belohnungen.",
-    "Sammle XP für Laufspuren, Profilabzeichen und Spezial-Skins.",
-    "Elipopeli 256 gibt es auf Stufe 8. Stikerpo ist die finale Belohnung auf Stufe 20.",
-    "Bisher gesammelte Prismen zählen für den Season Pass."
+    "Neuer Spielmodus: Die Himmels-Rallye führt durch acht große Portaltore im Zeitrennen.",
+    "Turbo- und Sprungschub-Power-ups warten auf leuchtenden Blender-Sockeln und wirken je sieben Sekunden.",
+    "Die Lobby hat jetzt eigens erzeugte Synth-Musik, die du ein- und ausschalten kannst.",
+    "Vier detaillierte Torbögen, Rallye-Portale und Power-ups erweitern die 3D-Arena."
   ]
 }

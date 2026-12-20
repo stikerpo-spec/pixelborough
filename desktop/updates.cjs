@@ -22,6 +22,17 @@ const seasonNotes = [
   'Season Pass mit 20 kostenlosen Stufen und abholbaren Belohnungen.',
   'Elipopeli 256 gibt es auf Stufe 8. Stikerpo ist die finale Belohnung auf Stufe 20.',
 ]
+const skylineNotes = [
+  'Neue Himmels-Rallye mit acht großen Blender-Portalen und einem eigenen Zeitrennen.',
+  'Auf der Karte stehen detaillierte Blender-Power-ups. Turbo und Sprungschub halten je sieben Sekunden.',
+  'Eine neue, im Spiel erzeugte Lobby-Musik lässt sich über den Lautsprecherknopf ein- und ausschalten.',
+]
+const rallyNotes = [
+  'Neuer Spielmodus: Die Himmels-Rallye führt durch acht große Portaltore im Zeitrennen.',
+  'Turbo- und Sprungschub-Power-ups warten auf leuchtenden Blender-Sockeln und wirken je sieben Sekunden.',
+  'Die Lobby hat jetzt eigens erzeugte Synth-Musik, die du ein- und ausschalten kannst.',
+  'Vier detaillierte Torbögen, Rallye-Portale und Power-ups erweitern die 3D-Arena.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -81,9 +92,12 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
   return active
 }
 async function readState(root, bundledVersion) {
-  const notes = bundledVersion === '1.2.0' ? initialNotes : bundledVersion === '1.2.1'
+  const notes = bundledVersion === '1.2.4' ? [...rallyNotes, ...skylineNotes, ...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
+    : bundledVersion === '1.2.0' ? initialNotes : bundledVersion === '1.2.1'
     ? [...contentNotes, ...initialNotes] : bundledVersion === '1.2.2'
-      ? [...tagNotes, ...contentNotes, ...initialNotes] : [...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
+      ? [...tagNotes, ...contentNotes, ...initialNotes] : bundledVersion === '1.2.3'
+        ? [...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
+        : [...skylineNotes, ...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
   let active = { version: bundledVersion, notes, index: null }
   try {
     const saved = JSON.parse(await fs.readFile(path.join(root, 'active.json'), 'utf8'))

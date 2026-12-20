@@ -20,6 +20,14 @@ Prismen aus abgeschlossenen Runden zählen zur Sammlung. Im kostenlosen Season P
 
 Halte F oder TAG gedrückt, um nahe Gegner abzuklatschen. Sie sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen. Nach einem erfolgreichen Abklatschen gilt eine Pause von fünf Sekunden.
 
+## Spielmodi, Musik und Power-ups
+
+In der **Prismensuche** sammelst du zwei Minuten lang Prismen gegen Bots. Die **Himmels-Rallye** schickt dich durch acht große Portaltore. Wer alle Tore der Reihe nach erreicht, beendet das Zeitrennen. Der Modus lässt sich auch als Host im Mehrspielerraum wählen.
+
+Auf der Map warten große, leuchtende Blender-Sockel mit Turbo- und Sprungschub. Jedes Power-up wirkt sieben Sekunden und erscheint nach 13 Sekunden wieder. Der Lautsprecherknopf in der Lobby schaltet eine eigens für das Spiel erzeugte, ruhige Synth-Musik ein und aus.
+
+Vier neue Torbögen stehen auf den erhöhten Gärten. Die großen Rallye-Portale, Power-up-Sockel und kristallenen Kerne sind eigene Blender-Modelle.
+
 ## Updates
 
 Die Windows-App zeigt beim ersten Start einer neuen Version das Änderungsprotokoll. Sie prüft beim Start und alle 30 Minuten die Datei `updates/latest.json` auf GitHub. Im Menü **Spiel-Updates** lässt sich ein verfügbares Inhaltspaket installieren. Nach dem Download lädt die App den neuen Inhalt. Gespeicherter Fortschritt bleibt erhalten.

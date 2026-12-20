@@ -3,18 +3,23 @@
  * All geometry is axis-aligned and can be rendered directly from ARENA_BOXES.
  */
 export type Vec3 = { x: number; y: number; z: number }
+export type GameMode = 'collect' | 'rally'
 export type Box = { id: string; center: Vec3; size: Vec3 }
 export type Input = { forward: number; strafe: number; jump: boolean; yaw: number; sprint?: boolean; crouch?: boolean; tag?: boolean }
 export type Actor = {
   id: string; position: Vec3; velocity: Vec3; grounded: boolean; score: number; yaw: number; crouched?: boolean
   taggedRemaining: number; tagCooldown: number
+  sprintBoostRemaining: number; jumpBoostRemaining: number; rallyIndex: number
 }
 export type Orb = { id: string; position: Vec3; active: boolean; respawn: number }
+export type PowerUp = { id: string; kind: 'sprint' | 'jump'; position: Vec3; active: boolean; respawn: number }
 export type GameState = {
   player: Actor; bots: Actor[]; orbs: Orb[]; elapsed: number; remaining: number
+  powerups: PowerUp[]; gameMode: GameMode
   phase: 'playing' | 'finished'; jumpHeld: boolean; coyoteRemaining: number; jumpBufferRemaining: number
   slideRemaining: number; crouchHeld: boolean
   tagHeld: boolean; tagEvent: number; tagMessage: string
+  rallyEvent: number; rallyMessage: string; powerupEvent: number; powerupMessage: string
 }
 export const TAG_DISTANCE = 1.35
 export const TAG_SECONDS = 2.5
@@ -31,6 +36,21 @@ export const CROUCH_SPEED = 2.8
 export const SLIDE_SECONDS = .85
 export const COYOTE_SECONDS = .12
 export const JUMP_BUFFER_SECONDS = .12
+export const RALLY_SECONDS = 150
+export const RALLY_REWARD = 5
+export const POWERUP_SECONDS = 7
+export const POWERUP_RESPAWN = 13
+export const POWERUP_SPAWNS: Omit<PowerUp, 'active' | 'respawn'>[] = [
+  { id: 'sprint-west', kind: 'sprint', position: { x: -7.5, y: .7, z: 11 } },
+  { id: 'jump-north', kind: 'jump', position: { x: 7.5, y: .7, z: -11 } },
+  { id: 'sprint-east', kind: 'sprint', position: { x: 16, y: .7, z: 0 } },
+  { id: 'jump-west', kind: 'jump', position: { x: -16, y: .7, z: 0 } },
+]
+export const RALLY_ROUTE: Vec3[] = [
+  { x: -16, y: .1, z: 8 }, { x: -9, y: .1, z: -18 }, { x: 1, y: .1, z: -17 },
+  { x: 16, y: .1, z: -8 }, { x: 17, y: .1, z: 9 }, { x: 8, y: .1, z: 18 },
+  { x: -1, y: .1, z: 17 }, { x: -17, y: .1, z: -5 },
+]
 const GRAVITY = 21
 const JUMP_SPEED = 8.5
 const box = (id: string, x: number, y: number, z: number, sx: number, sy: number, sz: number): Box =>
@@ -64,6 +84,19 @@ export const ARENA_BOXES: Box[] = [
   box('parkour-2', -12, .85, -13.5, 1.7, 1.7, 1.7),
   box('parkour-3', -9, 1.15, -15, 1.7, 2.3, 1.7),
   box('parkour-4', -6, 1.45, -17, 2.2, 2.9, 2.2),
+  // Four walk-through art-deco portal pavilions on the raised deck gardens.
+  box('portal-west-left', -14.13, 2.27, -7, .42, 1.9, .55),
+  box('portal-west-right', -11.87, 2.27, -7, .42, 1.9, .55),
+  box('portal-west-crown', -13, 3.29, -7, 2.3, .4, .55),
+  box('portal-east-left', 11.87, 2.27, 7, .42, 1.9, .55),
+  box('portal-east-right', 14.13, 2.27, 7, .42, 1.9, .55),
+  box('portal-east-crown', 13, 3.29, 7, 2.3, .4, .55),
+  box('portal-north-left', 7.87, 2.27, -16, .42, 1.9, .55),
+  box('portal-north-right', 10.13, 2.27, -16, .42, 1.9, .55),
+  box('portal-north-crown', 9, 3.29, -16, 2.3, .4, .55),
+  box('portal-south-left', -10.13, 2.27, 16, .42, 1.9, .55),
+  box('portal-south-right', -7.87, 2.27, 16, .42, 1.9, .55),
+  box('portal-south-crown', -9, 3.29, 16, 2.3, .4, .55),
 ]
 // Orb positions are visual centres, including the elevated terrace orbs.
 export const ORB_SPAWNS: Vec3[] = [
@@ -80,16 +113,19 @@ export const ORB_SPAWNS: Vec3[] = [
 const actor = (id: string, x: number, z: number): Actor => ({
   id, position: { x, y: .001, z }, velocity: { x: 0, y: 0, z: 0 },
   grounded: false, score: 0, yaw: 0, crouched: false, taggedRemaining: 0, tagCooldown: 0,
+  sprintBoostRemaining: 0, jumpBoostRemaining: 0, rallyIndex: 0,
 })
-export function createGame(botCount = 3): GameState {
+export function createGame(botCount = 3, gameMode: GameMode = 'collect'): GameState {
   const starts = [[-16, 8], [16, -9], [-4, -16], [6, 17], [-18, -4], [18, 3]]
   return {
     player: actor('player', 0, 15),
     bots: starts.slice(0, Math.max(0, Math.min(6, Math.floor(botCount)))).map(([x, z], i) => actor('bot-' + i, x, z)),
     orbs: ORB_SPAWNS.map((p, i) => ({ id: 'orb-' + i, position: { ...p }, active: true, respawn: 0 })),
-    elapsed: 0, remaining: ROUND_SECONDS, phase: 'playing', jumpHeld: false,
+    elapsed: 0, remaining: gameMode === 'rally' ? RALLY_SECONDS : ROUND_SECONDS, phase: 'playing', jumpHeld: false,
+    gameMode, powerups: POWERUP_SPAWNS.map(p => ({ ...p, position: { ...p.position }, active: true, respawn: 0 })),
     coyoteRemaining: 0, jumpBufferRemaining: 0, slideRemaining: 0, crouchHeld: false,
     tagHeld: false, tagEvent: 0, tagMessage: '',
+    rallyEvent: 0, rallyMessage: '', powerupEvent: 0, powerupMessage: '',
   }
 }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
@@ -114,7 +150,7 @@ function moveAxis(a: Actor, axis: keyof Vec3, distance: number): boolean {
   }
   return blocked
 }
-function moveActor(a: Actor, forward: number, strafe: number, jump: boolean, yaw: number, dt: number, speed = WALK_SPEED, allowAirJump = false, responsive = false, sliding = false): boolean {
+function moveActor(a: Actor, forward: number, strafe: number, jump: boolean, yaw: number, dt: number, speed = WALK_SPEED, allowAirJump = false, responsive = false, sliding = false, jumpScale = 1): boolean {
   const length = Math.max(1, Math.hypot(forward, strafe))
   forward /= length; strafe /= length
   a.yaw = yaw
@@ -131,7 +167,7 @@ function moveActor(a: Actor, forward: number, strafe: number, jump: boolean, yaw
     a.velocity.x = targetX
     a.velocity.z = targetZ
   }
-  if (jump && (a.grounded || allowAirJump)) { a.velocity.y = JUMP_SPEED; a.grounded = false }
+  if (jump && (a.grounded || allowAirJump)) { a.velocity.y = JUMP_SPEED * jumpScale; a.grounded = false }
   const hitX = moveAxis(a, 'x', a.velocity.x * dt)
   const hitZ = moveAxis(a, 'z', a.velocity.z * dt)
   if (hitX) a.velocity.x = 0
@@ -145,18 +181,30 @@ function moveActor(a: Actor, forward: number, strafe: number, jump: boolean, yaw
 }
 function botInput(bot: Actor, state: GameState, index: number): Input {
   const p = bot.position
-  const targets = state.orbs.filter(o => o.active)
+  const targets = state.gameMode === 'rally' ? [] : state.orbs.filter(o => o.active)
   // Prefer accessible nearby orbs. A small rotating patrol keeps idle bots moving.
   targets.sort((a, b) => {
     const cost = (o: Orb) => Math.hypot(o.position.x - p.x, o.position.z - p.z) + Math.max(0, o.position.y - p.y - 1) * 2
     return cost(a) - cost(b)
   })
-  const target = targets[0]?.position ?? { x: Math.sin(state.elapsed * .3 + index) * 14, y: 0, z: Math.cos(state.elapsed * .3 + index) * 14 }
+  const routeTarget = state.gameMode === 'rally' ? RALLY_ROUTE[bot.rallyIndex] : undefined
+  const target = routeTarget ?? targets[0]?.position ?? { x: Math.sin(state.elapsed * .3 + index) * 14, y: 0, z: Math.cos(state.elapsed * .3 + index) * 14 }
   let dx = target.x - p.x, dz = target.z - p.z
   if (Math.hypot(dx, dz) < .3) { dx = Math.sin(state.elapsed * 2 + index); dz = Math.cos(state.elapsed * 2 + index) }
   const yaw = Math.atan2(-dx, -dz)
   // Periodic hops let bots climb the terraces and clear low obstacles.
-  return { forward: .7, strafe: 0, jump: bot.grounded && (target.y > p.y + 1.1 || Math.sin(state.elapsed * 3 + index) > .88), yaw }
+  const nearestPower = state.powerups.filter(power => power.active).sort((a, b) =>
+    Math.hypot(a.position.x - p.x, a.position.z - p.z) - Math.hypot(b.position.x - p.x, b.position.z - p.z))[0]
+  if (!routeTarget && nearestPower && Math.hypot(nearestPower.position.x - p.x, nearestPower.position.z - p.z) + 2
+    < Math.hypot(dx, dz)) {
+    dx = nearestPower.position.x - p.x; dz = nearestPower.position.z - p.z
+  }
+  const botTargetY = state.gameMode === 'rally' ? routeTarget?.y ?? target.y : target.y
+  return {
+    forward: .7, strafe: 0,
+    jump: bot.grounded && (botTargetY > p.y + 1.1 || Math.sin(state.elapsed * 3 + index) > .88),
+    yaw: Math.atan2(-dx, -dz), sprint: bot.sprintBoostRemaining > 0,
+  }
 }
 /** Advances in small substeps to keep collision reliable. Mutates and returns state.
  * Inputs are sampled for the whole call. Jump triggers on the rising edge.
@@ -173,7 +221,11 @@ export function stepGame(state: GameState, input: Input, dt: number): GameState 
   while (left > EPS) {
     const h = Math.min(.02, left)
     state.elapsed += h
-    state.remaining = Math.max(0, ROUND_SECONDS - state.elapsed)
+    state.remaining = Math.max(0, (state.gameMode === 'rally' ? RALLY_SECONDS : ROUND_SECONDS) - state.elapsed)
+    for (const a of [state.player, ...state.bots]) {
+      a.sprintBoostRemaining = Math.max(0, a.sprintBoostRemaining - h)
+      a.jumpBoostRemaining = Math.max(0, a.jumpBoostRemaining - h)
+    }
     // Forgive a jump just after leaving a ledge or just before landing.
     if (state.player.grounded) state.coyoteRemaining = COYOTE_SECONDS
     const jump = state.jumpBufferRemaining > 0 && (state.player.grounded || state.coyoteRemaining > 0)
@@ -189,16 +241,19 @@ export function stepGame(state: GameState, input: Input, dt: number): GameState 
     const sliding = state.slideRemaining > 0
     player.crouched = false
     if (input.crouch || sliding || ARENA_BOXES.some(b => overlaps(player, b))) player.crouched = true
-    const speed = sliding ? WALK_SPEED + (13 - WALK_SPEED) * (state.slideRemaining / SLIDE_SECONDS)
+    const speed = (sliding ? WALK_SPEED + (13 - WALK_SPEED) * (state.slideRemaining / SLIDE_SECONDS)
       : player.crouched ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : WALK_SPEED
+    ) * (player.sprintBoostRemaining > 0 ? 1.55 : 1)
     moveActor(state.player, clamp(input.forward, -1, 1), clamp(input.strafe, -1, 1),
-      jump, input.yaw, h, speed, jump, true, sliding)
+      jump, input.yaw, h, speed, jump, true, sliding, player.jumpBoostRemaining > 0 ? 1.45 : 1)
     state.slideRemaining = Math.max(0, state.slideRemaining - h)
     if (!state.player.grounded) state.coyoteRemaining = Math.max(0, state.coyoteRemaining - h)
     state.jumpBufferRemaining = Math.max(0, state.jumpBufferRemaining - h)
     state.bots.forEach((bot, i) => {
       const b = botInput(bot, state, i)
-      moveActor(bot, b.forward, b.strafe, b.jump, b.yaw, h)
+      moveActor(bot, b.forward, b.strafe, b.jump, b.yaw, h,
+        (b.sprint ? SPRINT_SPEED : WALK_SPEED) * (bot.sprintBoostRemaining > 0 ? 1.55 : 1),
+        false, false, false, bot.jumpBoostRemaining > 0 ? 1.45 : 1)
     })
     for (const a of [state.player, ...state.bots]) {
       a.taggedRemaining = Math.max(0, a.taggedRemaining - h)
@@ -222,6 +277,40 @@ export function stepGame(state: GameState, input: Input, dt: number): GameState 
       tryTag = false
     }
     for (const bot of state.bots) tag(bot, state.player)
+    if (state.gameMode === 'rally') {
+      for (const a of [state.player, ...state.bots]) {
+        const gate = RALLY_ROUTE[a.rallyIndex]
+        if (!gate || Math.hypot(a.position.x - gate.x, a.position.z - gate.z) >= 1.5 || Math.abs(a.position.y - gate.y) >= 1.55) continue
+        a.rallyIndex++
+        a.score += RALLY_REWARD
+        if (a === state.player) {
+          state.rallyEvent++
+          state.rallyMessage = a.rallyIndex === RALLY_ROUTE.length
+            ? 'Rallye geschafft!' : 'Checkpoint ' + a.rallyIndex + ' / ' + RALLY_ROUTE.length
+          if (a.rallyIndex === RALLY_ROUTE.length) state.phase = 'finished'
+        }
+      }
+    }
+    for (const powerup of state.powerups) {
+      if (!powerup.active) {
+        powerup.respawn = Math.max(0, powerup.respawn - h)
+        if (powerup.respawn === 0) powerup.active = true
+        continue
+      }
+      for (const a of [state.player, ...state.bots]) {
+        if (Math.hypot(a.position.x - powerup.position.x, a.position.z - powerup.position.z) > 1
+          || Math.abs(a.position.y - powerup.position.y) > 1.5) continue
+        if (powerup.kind === 'sprint') a.sprintBoostRemaining = POWERUP_SECONDS
+        else a.jumpBoostRemaining = POWERUP_SECONDS
+        powerup.active = false
+        powerup.respawn = POWERUP_RESPAWN
+        if (a === state.player) {
+          state.powerupEvent++
+          state.powerupMessage = powerup.kind === 'sprint' ? 'Turbo aktiv · 7 Sekunden' : 'Sprungschub aktiv · 7 Sekunden'
+        }
+        break
+      }
+    }
     for (const orb of state.orbs) {
       if (!orb.active) {
         orb.respawn -= h

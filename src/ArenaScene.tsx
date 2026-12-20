@@ -3,13 +3,17 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { ARENA_BOXES, canTag, createGame, stepGame, TAG_COOLDOWN, TAG_SECONDS, type GameState, type Input } from './simulation'
+import { ARENA_BOXES, canTag, createGame, POWERUP_SECONDS, RALLY_ROUTE, stepGame, TAG_COOLDOWN, TAG_SECONDS, type GameMode, type GameState, type Input } from './simulation'
 import type { RemotePlayer } from './multiplayer'
 import { type SkinId, skins } from './skins'
 import modelUrls from 'virtual:prism-models'
 
 export type Mode = 'preview' | 'playing' | 'finished'
-export type SceneSnapshot = { score: number; remaining: number; standings: { name: string; score: number }[]; taggedRemaining?: number; tagCooldown?: number }
+export type SceneSnapshot = {
+  score: number; remaining: number; standings: { name: string; score: number }[]
+  taggedRemaining?: number; tagCooldown?: number; rallyIndex?: number
+  sprintBoostRemaining?: number; jumpBoostRemaining?: number; powerupEvent?: number; powerupMessage?: string
+}
 type Props = {
   mode: Mode
   runId: number
@@ -20,11 +24,13 @@ type Props = {
   onFinish: (score: number) => void
   onTag: (id: string) => void
   onTagNotice: (message: string) => void
+  onPowerupNotice: (message: string) => void
   taggedAt: number
   trailColor?: string
   touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean; tag: boolean }
   paused: boolean
   skin: SkinId
+  gameMode: GameMode
   onPointerUnlock: () => void
 }
 const botNames = ['Nova', 'Echo', 'Luma', 'Flux', 'Sol', 'Orbit']
@@ -147,6 +153,7 @@ function buildArena(scene: THREE.Scene) {
   floor.rotation.x = -Math.PI / 2; arena.add(floor)
   for (const b of ARENA_BOXES) {
     if (b.id === 'floor') continue
+    if (b.id.startsWith('portal-')) continue
     const { x, y, z } = b.center, { x: w, y: h, z: d } = b.size
     const wall = b.id.includes('wall'), pillar = b.id.includes('pillar')
     arena.add(block(w, h, d, wall ? palette.wall : pillar ? palette.stone : palette.deck, x, y, z))
@@ -274,11 +281,11 @@ function nameTag(name: string) {
 export function ArenaScene(props: Props) {
   const host = useRef<HTMLDivElement>(null)
   const live = useRef(props); live.current = props
-  const game = useRef<GameState>(createGame(3))
+  const game = useRef<GameState>(createGame(3, props.gameMode))
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
-    game.current = createGame(props.multiplayer ? 0 : 3)
-  }, [props.runId, props.multiplayer])
+    game.current = createGame(props.multiplayer ? 0 : 3, props.gameMode)
+  }, [props.runId, props.multiplayer, props.gameMode])
   useEffect(() => {
     const el = host.current
     if (!el) return
@@ -286,7 +293,7 @@ export function ArenaScene(props: Props) {
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }) }
     catch { setUnavailable(true); return }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7))
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08
     el.appendChild(renderer.domElement)
     const scene = new THREE.Scene(); scene.background = skyTexture()
@@ -313,6 +320,44 @@ export function ArenaScene(props: Props) {
       const tag = nameTag(''); scene.add(tag); tag.visible = false
       return { tag, name: '' }
     })
+    const powerupGroups = game.current.powerups.map(power => {
+      const group = new THREE.Group()
+      group.position.set(power.position.x, 0, power.position.z)
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(1.25, .055, 10, 48),
+        new THREE.MeshStandardMaterial({ color: power.kind === 'sprint' ? '#58eada' : '#c09aff',
+          emissive: power.kind === 'sprint' ? '#1ca9a5' : '#7144cc', emissiveIntensity: 1.5, metalness: .34, roughness: .22 }),
+      )
+      halo.rotation.x = Math.PI / 2; halo.position.y = .055; group.add(halo)
+      const light = new THREE.PointLight(power.kind === 'sprint' ? '#49e8dc' : '#a66cff', 3.2, 8)
+      light.position.y = 2.25; group.add(light)
+      scene.add(group)
+      return { group, halo, light }
+    })
+    const routeGates = RALLY_ROUTE.map((point, index) => {
+      const group = new THREE.Group()
+      group.position.set(point.x, .035, point.z)
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(1.83, .052, 10, 48),
+        new THREE.MeshStandardMaterial({ color: '#78f0e2', emissive: '#35cdb9', emissiveIntensity: .8,
+          metalness: .35, roughness: .22, transparent: true, opacity: .56 }),
+      )
+      halo.rotation.x = Math.PI / 2; halo.position.y = .08; group.add(halo)
+      const marker = nameTag(String(index + 1).padStart(2, '0'))
+      marker.scale.set(1.25, .36, 1); marker.position.y = 2.67; group.add(marker)
+      const light = new THREE.PointLight('#73e8e2', 3.5, 9); light.position.y = 2.5; group.add(light)
+      scene.add(group)
+      return { group, halo, light, marker }
+    })
+    const portalPavilions = new THREE.Group()
+    scene.add(portalPavilions)
+    const avatarAura = new THREE.Mesh(
+      new THREE.TorusGeometry(.61, .032, 10, 64),
+      new THREE.MeshStandardMaterial({ color: '#87f0d7', emissive: '#56cbb8', emissiveIntensity: 1.35,
+        metalness: .36, roughness: .2, transparent: true, opacity: .8 }),
+    )
+    avatarAura.rotation.x = Math.PI / 2
+    scene.add(avatarAura)
     const crystals = game.current.orbs.map(() => {
       const g = new THREE.Group()
       g.add(mesh(new THREE.OctahedronGeometry(.43), material('#4ef0d6', { metalness: .22, roughness: .22, emissive: '#168875', emissiveIntensity: .7 }), 0, 0, 0))
@@ -333,6 +378,21 @@ export function ArenaScene(props: Props) {
         place(gltf.scene)
       }, undefined, () => { /* Keep procedural fallbacks if a model cannot be loaded. */ })
     }
+    addModel('powerup-sprint', model => powerupGroups.filter((_, i) => game.current.powerups[i].kind === 'sprint')
+      .forEach(({ group }) => { const object = clone(model); object.scale.setScalar(.72); group.add(object) }))
+    addModel('powerup-jump', model => powerupGroups.filter((_, i) => game.current.powerups[i].kind === 'jump')
+      .forEach(({ group }) => { const object = clone(model); object.scale.setScalar(.72); group.add(object) }))
+    addModel('rally-gate', model => routeGates.forEach(({ group }) => {
+      const object = clone(model); object.scale.setScalar(.62); group.add(object)
+    }))
+    addModel('arch', model => {
+      for (const [x, y, z] of [[-13, 1.32, -7], [13, 1.32, 7], [9, 1.42, -16], [-9, 1.42, 16]]) {
+        const object = clone(model)
+        object.scale.setScalar(.7)
+        object.position.set(x, y, z)
+        portalPavilions.add(object)
+      }
+    })
     const useSkin = (index: number, id: SkinId) => {
       if (requested[index] === id) return
       requested[index] = id
@@ -379,7 +439,7 @@ export function ArenaScene(props: Props) {
     const keys = new Set<string>()
     let yaw = 0, pitch = 0, drag = false, pointerX = 0, pointerY = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
     let hadPointerLock = false
-    let lastTagEvent = 0, lastTaggedAt = live.current.taggedAt
+    let lastTagEvent = 0, lastTaggedAt = live.current.taggedAt, lastPowerupEvent = 0, lastRallyEvent = 0
     const input = (): Input => ({
       forward: Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + live.current.touch.forward,
       strafe: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + live.current.touch.strafe,
@@ -445,7 +505,7 @@ export function ArenaScene(props: Props) {
       }
       if (currentRun !== p.runId) {
         currentRun = p.runId; yaw = 0; pitch = 0; finished = false; keys.clear()
-        lastTagEvent = 0; lastTaggedAt = p.taggedAt
+        lastTagEvent = 0; lastTaggedAt = p.taggedAt; lastPowerupEvent = 0; lastRallyEvent = 0
       }
       if (p.mode === 'playing' && !p.paused && state.phase === 'playing') {
         if (p.taggedAt !== lastTaggedAt) {
@@ -466,9 +526,40 @@ export function ArenaScene(props: Props) {
           lastTagEvent = state.tagEvent
           p.onTagNotice(state.tagMessage)
         }
+        if (state.powerupEvent !== lastPowerupEvent) {
+          lastPowerupEvent = state.powerupEvent
+          p.onPowerupNotice(state.powerupMessage)
+        }
+        if (state.rallyEvent !== lastRallyEvent) {
+          lastRallyEvent = state.rallyEvent
+          p.onTagNotice(state.rallyMessage)
+        }
         if (updated.phase === 'finished' && !finished) { finished = true; p.onFinish(state.player.score) }
       }
       const preview = p.mode === 'preview'
+      avatarAura.visible = p.mode === 'playing'
+      avatarAura.position.set(state.player.position.x, state.player.position.y + .035, state.player.position.z)
+      avatarAura.material.color.set(skins.find(s => s.id === p.skin)?.accent || '#87f0d7')
+      avatarAura.material.emissive.copy(avatarAura.material.color).multiplyScalar(.52)
+      powerupGroups.forEach(({ group, halo, light }, i) => {
+        const power = state.powerups[i]
+        group.visible = power.active
+        if (power.active) {
+          group.position.y = Math.sin(time * .0014 + i * 2.1) * .09
+          group.rotation.y = Math.sin(time * .00048 + i * 1.7) * .18
+          halo.material.emissiveIntensity = 1.2 + Math.sin(time * .002 + i) * .42
+          light.intensity = 2.8 + Math.sin(time * .0024 + i) * .65
+        }
+      })
+      routeGates.forEach(({ group, halo, light }, i) => {
+        group.visible = p.mode === 'playing' && p.gameMode === 'rally'
+          && i >= state.player.rallyIndex && i < state.player.rallyIndex + 3
+        const isCurrent = i === state.player.rallyIndex
+        halo.material.opacity = isCurrent ? .95 : .32
+        halo.material.emissiveIntensity = isCurrent ? 2.1 : .55
+        light.intensity = isCurrent ? 5 : 1.5
+        group.scale.setScalar(isCurrent ? 1 + Math.sin(time * .0028) * .028 : .92)
+      })
       trailTimer -= dt
       if (!preview && p.mode === 'playing' && p.trailColor && !p.paused && trailTimer <= 0
         && Math.hypot(state.player.velocity.x, state.player.velocity.z) > .4) {
@@ -561,7 +652,10 @@ export function ArenaScene(props: Props) {
       if (time - snapshotAt > 100 && !preview) {
         snapshotAt = time
         p.onSnapshot({ score: state.player.score, remaining: state.remaining,
-          taggedRemaining: state.player.taggedRemaining, tagCooldown: state.player.tagCooldown, standings: [
+          taggedRemaining: state.player.taggedRemaining, tagCooldown: state.player.tagCooldown,
+          rallyIndex: state.player.rallyIndex, sprintBoostRemaining: state.player.sprintBoostRemaining,
+          jumpBoostRemaining: state.player.jumpBoostRemaining, powerupEvent: state.powerupEvent,
+          powerupMessage: state.powerupMessage, standings: [
           { name: 'Du', score: state.player.score }, ...state.bots.map((b, i) => ({ name: botNames[i], score: b.score })),
           ...remote.map(r => ({ name: r.name, score: r.score })),
         ].sort((a, b) => b.score - a.score) })

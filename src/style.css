@@ -221,6 +221,34 @@ input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: 
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important }
 }
+.music-button.music-on { color: #9af4dd; border-color: #78cfbd; background: #193d46 }
+.icon-button:disabled { opacity: .7; cursor: default }
+.cover { max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #7185a080 transparent }
+.mode-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 15px }
+.mode-selector button { display: flex; align-items: flex-start; gap: 8px; min-width: 0; min-height: 57px; padding: 8px; text-align: left; color: #d7e8f4; border: 1px solid #7694a777; border-radius: 12px; background: #16283dd9 }
+.mode-selector button.selected { color: #c1fff0; border-color: #73dfc4; background: linear-gradient(145deg,#17534fda,#203552ed); box-shadow: inset 0 0 20px #50d7bd16 }
+.mode-selector button:disabled { opacity: .75; cursor: default }
+.mode-selector button > svg { flex: 0 0 auto; margin-top: 2px; color: #8de8d4 }
+.mode-selector button > span { display: grid; min-width: 0; gap: 3px }
+.mode-selector button b { font-size: 11px; line-height: 1.15 }
+.mode-selector button small { color: #aec4d7; font-size: 9px; line-height: 1.2 }
+.powerup-notice { position: absolute; left: 50%; top: 33%; transform: translateX(-50%); padding: 9px 15px; border: 1px solid #73dcd0; border-radius: 12px; background: #173a4aeb; color: #c6fff0; font-size: 14px; font-weight: 850; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 26px #0e223b72 }
+.boost-chip { position: absolute; bottom: 76px; left: 20px; padding: 7px 12px; border: 1px solid #66dbca; border-radius: 12px; background: #163747ec; color: #a7f8e6; font-size: 12px; font-weight: 850; pointer-events: none }
+.boost-jump { bottom: 112px; color: #dfc5ff; border-color: #b389f0 }
+.rally-hud { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 2px; padding: 7px 12px; border: 1px solid #7ee8d7; border-radius: 11px; background: #172f49dc; color: #9df6df; text-align: center; font-size: 10px; letter-spacing: .08em; pointer-events: none }
+.rally-hud span { color: #f7d28d; font-size: 13px; font-weight: 850 }
+@media (max-width: 650px) {
+  .mode-selector { margin-top: 9px }
+  .mode-selector button { min-height: 49px; padding: 6px }
+  .mode-selector button b { font-size: 10px }
+  .mode-selector button small { font-size: 8px }
+  .touch-actions button { width: 39px; height: 43px; border-radius: 50%; background: #25685ddc; font-size: 8px }
+  .touch-pad { grid-template-columns: repeat(3,36px); gap: 3px }
+  .rally-hud { top: 63px; font-size: 8px; padding: 5px 8px }
+  .rally-hud span { font-size: 11px }
+  .boost-chip { left: 9px; bottom: 65px; font-size: 10px }
+  .boost-jump { bottom: 101px }
+}
 .progress-card { display: grid; gap: 5px; max-width: 290px; margin: 12px 0; color: #b6e8df; font-size: 13px }
 .progress-card > span { display: flex; align-items: center; gap: 6px; font-weight: 750 }
 .progress-card small { color: #b6c8db }
