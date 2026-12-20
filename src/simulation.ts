@@ -1,0 +1,179 @@
+/** World coordinates are metres, Y up. Actor positions mark the feet.
+ * Yaw 0 faces -Z; positive yaw turns toward -X.
+ * All geometry is axis-aligned and can be rendered directly from ARENA_BOXES.
+ */
+export type Vec3 = { x: number; y: number; z: number }
+export type Box = { id: string; center: Vec3; size: Vec3 }
+export type Input = { forward: number; strafe: number; jump: boolean; yaw: number; sprint?: boolean }
+export type Actor = {
+  id: string; position: Vec3; velocity: Vec3; grounded: boolean; score: number; yaw: number
+}
+export type Orb = { id: string; position: Vec3; active: boolean; respawn: number }
+export type GameState = {
+  player: Actor; bots: Actor[]; orbs: Orb[]; elapsed: number; remaining: number
+  phase: 'playing' | 'finished'; jumpHeld: boolean; coyoteRemaining: number; jumpBufferRemaining: number
+}
+export const ROUND_SECONDS = 120
+export const ACTOR_RADIUS = .32
+export const ACTOR_HEIGHT = 1.65
+export const WALK_SPEED = 6.3
+export const SPRINT_SPEED = 9
+export const COYOTE_SECONDS = .12
+export const JUMP_BUFFER_SECONDS = .12
+const GRAVITY = 21
+const JUMP_SPEED = 8.5
+const box = (id: string, x: number, y: number, z: number, sx: number, sy: number, sz: number): Box =>
+  ({ id, center: { x, y, z }, size: { x: sx, y: sy, z: sz } })
+
+export const ARENA_BOXES: Box[] = [
+  box('floor', 0, -.5, 0, 44, 1, 44),
+  box('north-wall', 0, 1.2, -22, 45, 2.4, .6),
+  box('south-wall', 0, 1.2, 22, 45, 2.4, .6),
+  box('west-wall', -22, 1.2, 0, .6, 2.4, 44),
+  box('east-wall', 22, 1.2, 0, .6, 2.4, 44),
+  // Central terrace and three accessible steps on its south side.
+  box('terrace', 0, 1.05, 0, 7, 2.1, 7),
+  box('step-1', 0, .35, 7, 4, .7, 1.8),
+  box('step-2', 0, .7, 5.7, 4, 1.4, 1.8),
+  box('step-3', 0, 1.05, 4.4, 4, 2.1, 1.8),
+  box('west-deck', -13, .65, -7, 5, 1.3, 5),
+  box('west-step', -13, .325, -3.5, 3, .65, 2.3),
+  box('east-deck', 13, .65, 7, 5, 1.3, 5),
+  box('east-step', 13, .325, 10.5, 3, .65, 2.3),
+  box('north-step', 9, .35, -13, 4, .7, 3),
+  box('north-deck', 9, .7, -16, 5, 1.4, 3),
+  box('south-step', -9, .35, 13, 4, .7, 3),
+  box('south-deck', -9, .7, 16, 5, 1.4, 3),
+  box('pillar-west', -6, .9, -10, 2, 1.8, 2),
+  box('pillar-east', 6, .9, 10, 2, 1.8, 2),
+  box('pillar-nw', -18, .8, -15, 2, 1.6, 2),
+  box('pillar-se', 18, .8, 15, 2, 1.6, 2),
+  // Northwest jump route. The open gaps separate these freestanding platforms.
+  box('parkour-1', -15, .55, -12, 2.2, 1.1, 2.2),
+  box('parkour-2', -12, .85, -13.5, 1.7, 1.7, 1.7),
+  box('parkour-3', -9, 1.15, -15, 1.7, 2.3, 1.7),
+  box('parkour-4', -6, 1.45, -17, 2.2, 2.9, 2.2),
+]
+// Orb positions are visual centres, including the elevated terrace orbs.
+export const ORB_SPAWNS: Vec3[] = [
+  { x: 0, y: 3.05, z: 0 }, { x: -2.4, y: 3.05, z: -2.4 },
+  { x: 2.4, y: 3.05, z: -2.4 }, { x: -13, y: 2.25, z: -7 },
+  { x: 13, y: 2.25, z: 7 }, { x: 9, y: 2.35, z: -16 },
+  { x: -9, y: 2.35, z: 16 }, { x: -17, y: .95, z: 2 },
+  { x: 17, y: .95, z: -3 }, { x: -5, y: .95, z: 9 },
+  { x: 5, y: .95, z: -8 }, { x: 0, y: .95, z: -16 },
+  { x: 16, y: .95, z: -17 }, { x: -16, y: .95, z: 17 },
+  { x: -12, y: 2.65, z: -13.5 }, { x: -9, y: 3.25, z: -15 },
+  { x: -6, y: 3.85, z: -17 },
+]
+const actor = (id: string, x: number, z: number): Actor => ({
+  id, position: { x, y: .001, z }, velocity: { x: 0, y: 0, z: 0 },
+  grounded: false, score: 0, yaw: 0,
+})
+export function createGame(botCount = 3): GameState {
+  const starts = [[-16, 8], [16, -9], [-4, -16], [6, 17], [-18, -4], [18, 3]]
+  return {
+    player: actor('player', 0, 15),
+    bots: starts.slice(0, Math.max(0, Math.min(6, Math.floor(botCount)))).map(([x, z], i) => actor('bot-' + i, x, z)),
+    orbs: ORB_SPAWNS.map((p, i) => ({ id: 'orb-' + i, position: { ...p }, active: true, respawn: 0 })),
+    elapsed: 0, remaining: ROUND_SECONDS, phase: 'playing', jumpHeld: false,
+    coyoteRemaining: 0, jumpBufferRemaining: 0,
+  }
+}
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
+const min = (b: Box, axis: keyof Vec3) => b.center[axis] - b.size[axis] / 2
+const max = (b: Box, axis: keyof Vec3) => b.center[axis] + b.size[axis] / 2
+const EPS = .00001
+function overlaps(a: Actor, b: Box): boolean {
+  const p = a.position, r = ACTOR_RADIUS
+  return p.x + r > min(b, 'x') + EPS && p.x - r < max(b, 'x') - EPS &&
+    p.z + r > min(b, 'z') + EPS && p.z - r < max(b, 'z') - EPS &&
+    p.y + ACTOR_HEIGHT > min(b, 'y') + EPS && p.y < max(b, 'y') - EPS
+}
+function moveAxis(a: Actor, axis: keyof Vec3, distance: number): boolean {
+  if (!distance) return false
+  a.position[axis] += distance
+  let blocked = false
+  for (const b of ARENA_BOXES) {
+    if (!overlaps(a, b)) continue
+    blocked = true
+    if (axis === 'y') a.position.y = distance > 0 ? min(b, 'y') - ACTOR_HEIGHT : max(b, 'y')
+    else a.position[axis] = distance > 0 ? min(b, axis) - ACTOR_RADIUS : max(b, axis) + ACTOR_RADIUS
+  }
+  return blocked
+}
+function moveActor(a: Actor, forward: number, strafe: number, jump: boolean, yaw: number, dt: number, speed = WALK_SPEED, allowAirJump = false): boolean {
+  const length = Math.max(1, Math.hypot(forward, strafe))
+  forward /= length; strafe /= length
+  a.yaw = yaw
+  a.velocity.x = (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed
+  a.velocity.z = (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * speed
+  if (jump && (a.grounded || allowAirJump)) { a.velocity.y = JUMP_SPEED; a.grounded = false }
+  const hitX = moveAxis(a, 'x', a.velocity.x * dt)
+  const hitZ = moveAxis(a, 'z', a.velocity.z * dt)
+  if (hitX) a.velocity.x = 0
+  if (hitZ) a.velocity.z = 0
+  a.velocity.y -= GRAVITY * dt
+  const falling = a.velocity.y < 0
+  const hitY = moveAxis(a, 'y', a.velocity.y * dt)
+  a.grounded = hitY && falling
+  if (hitY) a.velocity.y = 0
+  return hitX || hitZ
+}
+function botInput(bot: Actor, state: GameState, index: number): Input {
+  const p = bot.position
+  const targets = state.orbs.filter(o => o.active)
+  // Prefer accessible nearby orbs. A small rotating patrol keeps idle bots moving.
+  targets.sort((a, b) => {
+    const cost = (o: Orb) => Math.hypot(o.position.x - p.x, o.position.z - p.z) + Math.max(0, o.position.y - p.y - 1) * 2
+    return cost(a) - cost(b)
+  })
+  const target = targets[0]?.position ?? { x: Math.sin(state.elapsed * .3 + index) * 14, y: 0, z: Math.cos(state.elapsed * .3 + index) * 14 }
+  let dx = target.x - p.x, dz = target.z - p.z
+  if (Math.hypot(dx, dz) < .3) { dx = Math.sin(state.elapsed * 2 + index); dz = Math.cos(state.elapsed * 2 + index) }
+  const yaw = Math.atan2(-dx, -dz)
+  // Periodic hops let bots climb the terraces and clear low obstacles.
+  return { forward: .7, strafe: 0, jump: bot.grounded && (target.y > p.y + 1.1 || Math.sin(state.elapsed * 3 + index) > .88), yaw }
+}
+/** Advances in small substeps to keep collision reliable. Mutates and returns state.
+ * Inputs are sampled for the whole call. Jump triggers on the rising edge.
+ */
+export function stepGame(state: GameState, input: Input, dt: number): GameState {
+  if (state.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return state
+  let left = Math.min(dt, .25, state.remaining)
+  if (input.jump && !state.jumpHeld) state.jumpBufferRemaining = JUMP_BUFFER_SECONDS
+  state.jumpHeld = input.jump
+  while (left > EPS) {
+    const h = Math.min(.02, left)
+    state.elapsed += h
+    state.remaining = Math.max(0, ROUND_SECONDS - state.elapsed)
+    // Forgive a jump just after leaving a ledge or just before landing.
+    if (state.player.grounded) state.coyoteRemaining = COYOTE_SECONDS
+    const jump = state.jumpBufferRemaining > 0 && (state.player.grounded || state.coyoteRemaining > 0)
+    if (jump) { state.jumpBufferRemaining = 0; state.coyoteRemaining = 0 }
+    moveActor(state.player, clamp(input.forward, -1, 1), clamp(input.strafe, -1, 1),
+      jump, input.yaw, h, input.sprint ? SPRINT_SPEED : WALK_SPEED, jump)
+    if (!state.player.grounded) state.coyoteRemaining = Math.max(0, state.coyoteRemaining - h)
+    state.jumpBufferRemaining = Math.max(0, state.jumpBufferRemaining - h)
+    state.bots.forEach((bot, i) => {
+      const b = botInput(bot, state, i)
+      moveActor(bot, b.forward, b.strafe, b.jump, b.yaw, h)
+    })
+    for (const orb of state.orbs) {
+      if (!orb.active) {
+        orb.respawn -= h
+        if (orb.respawn <= 0) { orb.active = true; orb.respawn = 0 }
+      }
+      if (!orb.active) continue
+      const collector = [state.player, ...state.bots].find(a => {
+        const p = a.position
+        return Math.hypot(p.x - orb.position.x, p.z - orb.position.z) < .85 &&
+          orb.position.y > p.y - .15 && orb.position.y < p.y + ACTOR_HEIGHT + .3
+      })
+      if (collector) { collector.score++; orb.active = false; orb.respawn = 8 }
+    }
+    left -= h
+  }
+  if (state.remaining <= EPS) { state.remaining = 0; state.phase = 'finished' }
+  return state
+}

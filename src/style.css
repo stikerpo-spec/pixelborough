@@ -1,253 +1,217 @@
 :root {
   font-family: "Segoe UI", "Aptos", system-ui, sans-serif;
-  color: #233149;
-  background: #f6f5f0;
+  color: #f5f6ff;
+  background: #10172a;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --ink: #233149;
-  --muted: #657187;
-  --line: #e0e3e3;
-  --nav: #19273c;
-  --lime: #c9f28c;
-  --violet: #6853b8;
+  --ink: #11182c;
+  --panel: #1a2440;
+  --muted: #a9b5d1;
+  --mint: #83e9d1;
+  --gold: #ffc078;
 }
 * { box-sizing: border-box }
 body { margin: 0; min-width: 320px; min-height: 100vh }
 button, input { font: inherit }
 button { cursor: pointer; border: 0; color: inherit; background: none }
-button:focus-visible, input:focus-visible, [role=button]:focus-visible { outline: 3px solid #806ae5; outline-offset: 3px }
-button:disabled { cursor: default }
+button:disabled { opacity: .48; cursor: default }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px }
 button, input { -webkit-tap-highlight-color: transparent }
 h1,h2,h3,p { margin: 0 }
 svg { flex-shrink: 0 }
-.app-shell { min-height: 100vh }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: 232px; background: var(--nav); color: #d3dbea; display: flex; flex-direction: column; padding: 27px 16px 18px; z-index: 3 }
-.brand { display: flex; align-items: center; gap: 11px; padding: 0 3px; text-align: left; color: #fff }
-.brand-mark { width: 39px; height: 43px; filter: drop-shadow(0 3px 0 #111d2e) }
-.brand span, .profile-name, .level-card > div:nth-child(2) { display: flex; flex-direction: column }
-.brand strong { font-size: 21px; font-weight: 850; letter-spacing: -1.15px; line-height: 1.15 }
-.brand small { color: #9cacc1; font-size: 9px; font-weight: 750; letter-spacing: 2px; margin-top: 3px }
-.side-label { margin: 50px 12px 13px; font-size: 10px; font-weight: 800; letter-spacing: 1.8px; color: #91a1b8 }
-.side-nav { display: grid; gap: 6px }
-.side-nav button { height: 46px; border-radius: 10px; display: flex; align-items: center; gap: 13px; padding: 0 13px; font-size: 15px; font-weight: 650; color: #c1ccdc; text-align: left }
-.side-nav button:hover { background: #26364e; color: #fff }
-.side-nav button.active { color: #d3f6a4; background: #30443f; box-shadow: inset 0 0 0 1px #52634a }
-.side-nav button i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); margin-left: auto }
-.side-bottom { margin-top: auto; display: grid; gap: 17px }
-.level-card { background: #23334b; border: 1px solid #35465e; border-radius: 13px; padding: 14px; display: grid; grid-template-columns: 35px 1fr; gap: 0 9px; align-items: center }
-.level-icon { height: 34px; width: 34px; border-radius: 10px; color: #f8d67a; background: #4a4650; display: grid; place-items: center }
-.level-card strong { color: #f1f5fb; font-size: 14px }
-.level-card small { color: #a7b6ca; font-size: 11px; font-weight: 550 }
-.level-track { grid-column: 1 / -1; height: 6px; background: #43536b; border-radius: 5px; margin: 14px 0 5px; overflow: hidden }
-.level-track span { display: block; height: 100%; background: var(--lime); border-radius: inherit }
-.level-card > small { grid-column: 1 / -1 }
-.profile-button { border-top: 1px solid #354359; padding: 17px 1px 0; display: flex; gap: 10px; align-items: center; text-align: left; color: #a9b7cb }
-.avatar { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: #52649b; color: #e0e7ff }
-.profile-name { flex: 1; min-width: 0 }
-.profile-name strong { color: #f2f5fc; font-size: 14px; overflow: hidden; text-overflow: ellipsis }
-.profile-name small { font-size: 11px; color: #a7b5ca }
-.main-shell { margin-left: 232px; min-height: 100vh }
-.topbar { height: 70px; padding: 0 36px; border-bottom: 1px solid #e1e4e3; background: #fffefa; display: flex; align-items: center; justify-content: space-between }
-.breadcrumbs, .top-actions, .star-count, .section-heading, .heading-group, .hero-actions, .card-meta, .card-title, .text-button, .outline-button, .primary, .eyebrow, .quest, .game-stats, .modal-actions { display: flex; align-items: center }
-.breadcrumbs { gap: 9px; color: #798397; font-size: 14px; font-weight: 600 }
-.breadcrumbs strong { color: var(--ink); font-weight: 750 }
-.top-actions { gap: 11px }
-.star-count { gap: 6px; background: #fff3d4; color: #885e15; border: 1px solid #f1dfab; padding: 8px 13px; border-radius: 22px; font-size: 14px; font-weight: 750 }
-.star-count svg { color: #e5a72c }
-.top-settings { width: 38px; height: 38px; border: 1px solid #dfe3e5; border-radius: 12px; display: grid; place-items: center; background: #fff; color: #5e6a80 }
-.main-content { max-width: 1510px; margin: 0 auto; padding: 30px 36px 40px }
-.hero { position: relative; overflow: hidden; min-height: 344px; border-radius: 22px; background: radial-gradient(ellipse at 75% 55%, #8cb8eb 0, #6284d1 35%, transparent 65%), linear-gradient(115deg,#353170 0%,#514696 48%,#688dd3 100%); box-shadow: 0 5px 0 #dce0e7, 0 12px 24px #293c6514; color: white; display: flex; align-items: center; isolation: isolate }
-.hero-pattern { position: absolute; inset: 0; z-index: -1; opacity: .31; background-image: radial-gradient(#eef3ff 1px, transparent 1.5px); background-size: 24px 24px; mask-image: linear-gradient(90deg, transparent 23%,#000 85%) }
-.hero:after { content: ""; position: absolute; width: 62%; height: 65%; right: -9%; bottom: -34%; border: 1px solid #d5e5ff55; border-radius: 50%; box-shadow: 0 0 0 19px #b6d2ff18,0 0 0 40px #b6d2ff13,0 0 0 63px #b6d2ff0d; pointer-events: none; z-index: -1 }
-.hero-copy { position: relative; padding: 30px 0 32px 35px; width: 46%; z-index: 1 }
-.hero-badge { display: inline-flex; gap: 7px; align-items: center; border: 1px solid #d6dcff48; color: #e5e7ff; background: #ffffff19; border-radius: 20px; padding: 6px 11px; font-size: 10px; font-weight: 800; letter-spacing: 1.6px }
-.hero-badge span { width: 7px; height: 7px; background: #cbf391; border-radius: 50%; box-shadow: 0 0 8px #c9f28c }
-.hero h1 { font-size: clamp(36px,4vw,62px); line-height: .99; letter-spacing: -.065em; font-weight: 850; margin: 18px 0 13px; text-shadow: 0 3px 0 #302b6e60 }
-.hero p { color: #e5e7ff; font-size: clamp(14px,1.3vw,17px); line-height: 1.5; max-width: 370px; font-weight: 500 }
-.hero-actions { gap: 9px; margin-top: 23px; flex-wrap: wrap }
-.hero-primary, .hero-secondary, .primary, .outline-button, .quest-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 750; border-radius: 11px; min-height: 43px; padding: 0 16px; font-size: 14px }
-.hero-primary { background: var(--lime); color: #25372a; box-shadow: 0 3px 0 #8eaf5e }
-.hero-primary:hover { background: #dbffa5 }
-.hero-secondary { color: #f5f5ff; background: #ffffff16; border: 1px solid #dbe0ff6b }
-.hero-secondary:hover { background: #ffffff2c }
-.hero-scene { position: absolute; right: 0; top: 0; bottom: 0; width: 57%; display: flex; align-items: center; justify-content: center; pointer-events: none }
-.island-art { display: block; width: 100%; height: auto; overflow: visible }
-.hero-scene .island-art { width: 104%; max-height: 115%; filter: drop-shadow(0 15px 9px #2c386a44) }
-.scene-label, .canvas-hint { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 750; border-radius: 18px }
-.scene-label { position: absolute; right: 19px; bottom: 15px; color: #f0f3ff; border: 1px solid #e4edff50; background: #30467985; padding: 6px 10px }
-.arcade-section { margin-top: 34px }
-.section-heading { justify-content: space-between; gap: 12px; margin-bottom: 17px }
-.heading-group { gap: 12px }
-.section-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 13px }
-.violet-icon { color: #6652b4; background: #e8e1ff; border: 1px solid #dcd0fa }
-.section-heading h2, .page-heading h1 { letter-spacing: -.045em; font-weight: 820 }
-.section-heading h2 { font-size: 27px; line-height: 1.1 }
-.section-heading p, .page-heading p { color: var(--muted); font-size: 14px; margin-top: 4px; font-weight: 500 }
-.text-button { gap: 7px; font-weight: 750; font-size: 14px; color: #5b4aa5; padding: 8px 3px }
-.text-button:hover { color: #35277b }
-.game-cards, .world-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 17px }
-.game-card, .world-card, .panel { border: 1px solid #dfe2e2; background: #fffefa; border-radius: 16px; overflow: hidden; box-shadow: 0 3px 0 #dfe2df }
-.game-card { display: block; text-align: left; padding: 0; transition: transform .16s ease, box-shadow .16s ease }
-.game-card:hover { transform: translateY(-3px); box-shadow: 0 6px 0 #d7dad8,0 9px 18px #28334b12 }
-.card-art { overflow: hidden; aspect-ratio: 2.15; background: #d3c7f7 }
-.game-art { width: 100%; height: 100%; display: block; object-fit: cover }
-.card-content { padding: 15px 16px 17px }
-.card-meta { justify-content: space-between; gap: 5px; margin-bottom: 10px }
-.tag { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 20px; font-size: 11px; font-weight: 750; line-height: 1.2 }
-.tag.violet { background: #ede6ff; color: #6548ac }
-.tag.blue { background: #dceefb; color: #316a9b }
-.tag.green { background: #dff2e1; color: #38734c }
-.duration { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 650; color: #718096; white-space: nowrap }
-.card-title { justify-content: space-between; gap: 6px }
-.card-title h3, .world-card h3 { font-size: 20px; letter-spacing: -.035em; font-weight: 800 }
-.card-arrow { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 9px; background: #f0edf9; color: #6552ab }
-.card-content p { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 4px }
-.quest { margin-top: 25px; padding: 16px 19px; gap: 15px; border: 1px solid #ecdbad; border-radius: 16px; background: linear-gradient(105deg,#fff3d3,#fff9e8); box-shadow: 0 3px 0 #eadfbe }
-.quest-icon { width: 46px; height: 46px; border-radius: 13px; background: #f7d985; color: #8d5b14; display: grid; place-items: center; flex-shrink: 0 }
-.quest-copy { flex: 1 }
-.quest-kicker, .eyebrow { font-size: 10px; font-weight: 850; letter-spacing: 1.5px }
-.quest-kicker { color: #896623 }
-.quest h3 { font-size: 18px; font-weight: 800; letter-spacing: -.03em }
-.quest p { font-size: 13px; color: #796a4c }
-.quest-progress { width: 130px; font-size: 12px; color: #795b27; font-weight: 700 }
-.quest-progress div { height: 7px; background: #ead9ac; border-radius: 8px; margin-top: 5px; overflow: hidden }
-.quest-progress i { display: block; height: 100%; background: #d49b36; border-radius: inherit }
-.quest-button { background: #fff9e9; border: 1px solid #d8c38c; color: #73531d; min-height: 36px; padding: 0 12px; font-size: 12px }
-.page-heading { margin: 4px 0 24px }
-.eyebrow { gap: 7px; color: #6853b2; margin-bottom: 7px }
-.page-heading h1, .game-panel h1 { font-size: clamp(32px,3.8vw,48px); line-height: 1.1; font-weight: 850; letter-spacing: -.055em }
-.split { display: flex; align-items: center; justify-content: space-between; gap: 12px }
-.outline-button { border: 1px solid #d5d9df; background: #fffefa; color: #46536b }
-.primary { background: #6552b3; color: white; box-shadow: 0 3px 0 #4e3d93 }
-.primary:hover { background: #57449e }
-.editor-layout { display: grid; grid-template-columns: minmax(0,1fr) 230px; gap: 18px; align-items: start }
-.mode-switch { display: inline-flex; gap: 4px; background: #e8e7e2; padding: 4px; border-radius: 12px; margin-bottom: 15px }
-.mode-switch button { display: flex; align-items: center; gap: 7px; padding: 8px 13px; font-size: 13px; font-weight: 750; border-radius: 9px; color: #647087 }
-.mode-switch .selected { color: #514099; background: #fffefa; box-shadow: 0 1px 3px #25314922 }
-.move-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 2px; color: var(--muted); font-size: 13px; font-weight: 650 }
-.move-controls > div { display: flex; gap: 5px }
-.move-controls button { display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #d5d9df; border-radius: 9px; background: #fffefa }
-.explore-build { margin-top: 15px }
-.editor-canvas, .visit-canvas { position: relative; border-radius: 18px; overflow: hidden; background: radial-gradient(ellipse at center,#a8d7e9,#7398cf); border: 1px solid #6c8fc1; padding: 14px }
-.editor-canvas .island-art, .visit-canvas .island-art { max-width: 850px; margin: auto }
-.tile-hit { cursor: crosshair }
-.tile-hit:hover, .tile-hit:focus-visible { fill: #fff5a766; stroke: #fff1a4; stroke-width: 1.5px; outline: none }
-.canvas-hint { position: absolute; bottom: 11px; left: 12px; padding: 6px 10px; background: #29436b88; color: white; pointer-events: none }
-.inventory { padding: 15px }
-.inventory h2 { display: flex; align-items: center; gap: 8px; font-size: 19px; margin-bottom: 12px }
-.inventory-list { display: grid; gap: 6px }
-.inventory-item { display: flex; text-align: left; gap: 9px; align-items: center; padding: 7px; border: 1px solid #e2e4e5; border-radius: 10px }
-.inventory-item.selected, .erase.selected { background: #ebe6ff; border-color: #9f8cde }
-.item-swatch { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 8px; background: #e1f1df; color: #46835b; font-size: 21px }
-.inventory-item strong, .inventory-item small { display: block }
-.inventory-item strong { font-size: 13px }
-.inventory-item small { font-size: 11px; color: var(--muted) }
-.inventory-item > svg { margin-left: auto; color: #b48b36 }
-.erase { margin-top: 12px; width: 100%; min-height: 37px; font-size: 12px }
-.world-art { background: linear-gradient(135deg,#a4d5e6,#738bc8); aspect-ratio: 1.55; display: grid; align-items: center }
-.world-1 { background: linear-gradient(135deg,#f3d9a8,#c5a6e2) }
-.world-2 { background: linear-gradient(135deg,#b3cce4,#919ec8) }
-.world-card h3 { margin-top: 8px }
-.visit-canvas { max-width: 850px }
-.back { margin: 0 0 16px }
-.game-panel { padding: clamp(18px,3vw,32px); max-width: 850px }
-.muted { color: var(--muted); margin-top: 6px; line-height: 1.5 }
-.game-body { margin-top: 20px; border: 1px solid #dfdfeb; border-radius: 14px; padding: 17px; background: #f7f5ff }
-.game-stats { justify-content: space-between; gap: 8px; font-weight: 750; font-size: 13px; color: #5c4c9d }
-.game-intro { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 32px 10px }
-.game-intro h2 { font-size: 25px; letter-spacing: -.04em }
-.game-intro p { color: var(--muted); max-width: 420px; line-height: 1.5 }
-.intro-symbol { width: 58px; height: 58px; border-radius: 18px; background: #e7dfff; color: #735ac3; display: grid; place-items: center; font-size: 30px }
-.compact { padding: 15px 5px 5px }
-.target { display: flex; gap: 12px; align-items: center; justify-content: center; border-bottom: 2px solid; margin: 15px 0; padding: 8px; font-size: 16px }
-.color-grid, .memory-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px }
-.color-grid button, .memory-grid button { aspect-ratio: 1.3; border-radius: 11px; font-size: clamp(18px,4vw,36px); font-weight: 800; color: #fff; box-shadow: inset 0 -4px 0 #20204729 }
-.memory-grid { margin-top: 17px; grid-template-columns: repeat(4,1fr) }
-.memory-grid button { background: #7968be; color: #eee8ff }
-.memory-grid .revealed { background: #fff3d6; color: #765724 }
-.runner { margin-top: 15px; border-radius: 11px; overflow: hidden; touch-action: manipulation; cursor: pointer }
-.runner svg { width: 100%; display: block }
-.jump-button { margin-top: 12px; touch-action: manipulation }
-.modal-backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: #14203799; z-index: 5 }
-.modal { width: min(440px,100%); padding: 24px; box-shadow: 0 16px 60px #1020354d }
-.modal h2 { font-size: 26px; letter-spacing: -.04em }
-.field-label { display: grid; gap: 6px; font-weight: 700; font-size: 13px; margin-top: 18px }
-input { width: 100%; border: 1px solid #ccd3de; border-radius: 9px; padding: 10px 12px; background: white; color: var(--ink) }
-.setting-row { display: flex; align-items: center; gap: 9px; padding: 12px 0; width: 100%; text-align: left; font-size: 14px }
-.setting-row strong { margin-left: auto; color: #6552b3 }
-.modal-actions { gap: 9px; justify-content: flex-end; margin-top: 17px }
-.share-input { margin-top: 12px; font-size: 12px }
-.toast { position: fixed; bottom: 20px; right: 20px; background: #24354e; color: white; padding: 12px 16px; border-radius: 12px; box-shadow: 0 5px 15px #1c2a3f33; font-size: 14px; z-index: 6 }
-.warning { margin-bottom: 15px; padding: 12px; border-radius: 10px; background: #fff0c8; color: #765822; font-size: 14px }
-@media (min-width: 1450px) {
-  .hero { min-height: 395px }
-  .main-content { padding: 38px 44px }
-  .hero-copy { padding-left: 46px }
+.app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column }
+.header {
+  height: 72px; flex: 0 0 72px; display: flex; align-items: center; gap: 42px;
+  padding: 0 clamp(18px, 3.2vw, 52px); background: #11182c;
+  border-bottom: 1px solid #303a58; position: relative; z-index: 3;
 }
-@media (max-width: 1100px) {
-  .sidebar { width: 196px; padding-left: 12px; padding-right: 12px }
-  .brand { gap: 7px }
-  .brand strong { font-size: 18px }
-  .brand-mark { width: 33px }
-  .main-shell { margin-left: 196px }
-  .main-content { padding: 24px }
-  .topbar { padding: 0 24px }
-  .hero-copy { padding-left: 25px; width: 48% }
-  .hero-scene { width: 54% }
-  .hero { min-height: 320px }
-  .game-cards, .world-cards { gap: 11px }
-  .card-content { padding: 12px }
-  .editor-layout { grid-template-columns: minmax(0,1fr) 195px }
+.brand { display: flex; align-items: center; gap: 10px; text-align: left; padding: 0; white-space: nowrap }
+.prism-mark { width: 43px; height: 43px; filter: drop-shadow(0 3px 0 #070c18) }
+.brand span, .profile, .cover-stats, .nav, .nav button, .header-actions, .eyebrow, .cover-actions,
+.start-button, .guide-button, .stage-badge, .map-label, .footer, .footer-controls, .key-set,
+.hud-score span, .hud-time, .hud-rank div, .pause-button, .dialog-primary, .dialog-secondary,
+.subtle-button, .room-people, .result-score { display: flex; align-items: center }
+.brand span { flex-direction: column; align-items: flex-start }
+.brand strong { font-size: 19px; font-weight: 900; letter-spacing: -.055em; line-height: 1.05 }
+.brand small { color: #a9b9d1; font-size: 9px; font-weight: 800; letter-spacing: .19em; margin-top: 4px }
+.nav { align-self: stretch; gap: 7px }
+.nav button { height: 40px; gap: 8px; padding: 0 14px; border-radius: 10px; color: #b3bed5; font-size: 14px; font-weight: 650 }
+.nav button:hover, .icon-button:hover, .profile:hover { background: #273352; color: #fff }
+.nav button.current { background: #293653; color: #a5f2db; box-shadow: inset 0 0 0 1px #415571 }
+.header-actions { gap: 10px; margin-left: auto }
+.icon-button, .profile { border: 1px solid #34415f; background: #202b46; border-radius: 11px }
+.icon-button { width: 39px; height: 39px; display: grid; place-items: center; color: #b9c9e6 }
+.profile { gap: 8px; padding: 5px 12px 5px 5px; font-size: 13px; max-width: 155px }
+.profile span { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 8px; background: linear-gradient(140deg,#87e6d1,#5e9dd9); color: #14283b; font-weight: 900 }
+.profile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.stage { position: relative; flex: 1; min-height: 520px; height: calc(100dvh - 128px); overflow: hidden; background: #829bc6; isolation: isolate }
+.scene-host { position: absolute; inset: 0; touch-action: none }
+.scene-loading { position: absolute; right: 12%; top: 45%; color: #e3f6ff; font-weight: 750 }
+.scene-host canvas { display: block; width: 100%; height: 100%; outline: none }
+.webgl-error { position: absolute; inset: 0; display: grid; place-items: center; background: #263656; padding: 30px; text-align: center; z-index: 1 }
+.cover-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg,rgba(17,24,44,.96) 0%,rgba(17,24,44,.87) 19%,rgba(17,24,44,.58) 32%,rgba(17,24,44,.06) 57%,transparent 75%) }
+.cover { position: absolute; left: clamp(24px, 5vw, 82px); top: 50%; transform: translateY(-50%); width: min(390px, 34vw); }
+.eyebrow { gap: 8px; color: #a5f3dd; font-size: 10px; font-weight: 850; letter-spacing: .16em; white-space: nowrap }
+.cover .eyebrow { display: inline-flex; border: 1px solid #9de8d850; background: #183c48a8; border-radius: 30px; padding: 7px 12px }
+.pulse, .stage-badge span, .dialog-kicker span { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px #7ce9ce70; flex-shrink: 0 }
+.eyebrow i { width: 3px; height: 3px; border-radius: 50%; background: #9dc7c8 }
+.cover h1 { font-size: clamp(52px, 6.8vw, 112px); font-weight: 900; line-height: .96; letter-spacing: -.078em; margin: 19px 0 16px; text-shadow: 0 4px 0 #11182c55 }
+.cover h1 em { font-style: normal; color: var(--mint) }
+.cover p { font-size: clamp(15px, 1.4vw, 20px); line-height: 1.5; color: #e0e7f7; max-width: 345px; font-weight: 500 }
+.cover-actions { gap: 10px; margin-top: 25px; flex-wrap: wrap }
+.start-button, .guide-button, .dialog-primary, .dialog-secondary {
+  min-height: 46px; border-radius: 12px; font-size: 14px; font-weight: 800; justify-content: center; gap: 9px; padding: 0 16px;
 }
-@media (max-width: 800px) {
-  .sidebar { position: sticky; top: 0; width: 100%; height: auto; padding: 8px 14px; flex-direction: row; align-items: center; gap: 14px }
-  .brand-mark { height: 33px; width: 30px }
-  .brand small, .side-label, .side-bottom, .side-nav button i { display: none }
-  .brand strong { font-size: 17px }
-  .side-nav { display: flex; gap: 3px; margin-left: auto }
-  .side-nav button { height: 38px; padding: 0 9px; gap: 5px; font-size: 12px }
-  .side-nav button svg { width: 17px }
-  .main-shell { margin-left: 0 }
-  .topbar { height: 52px }
-  .main-content { padding: 18px }
-  .hero { min-height: 285px }
-  .hero h1 { font-size: clamp(34px,6vw,48px) }
-  .hero p { font-size: 14px }
-  .hero-actions { margin-top: 15px }
-  .hero-primary, .hero-secondary { min-height: 37px; padding: 0 10px; font-size: 12px }
-  .quest-progress { width: 95px }
+.start-button { background: var(--gold); color: #25243b; box-shadow: 0 4px 0 #c78145,0 8px 18px #131c3333 }
+.start-button:hover { background: #ffd298 }
+.guide-button { color: #edf2ff; background: #26334cbb; border: 1px solid #8e9aba70 }
+.guide-button:hover { background: #354765 }
+.cover-stats { gap: 9px; margin-top: 29px; color: #c1cde3; font-size: 12px; font-weight: 650; flex-wrap: wrap }
+.cover-stats span { display: flex; align-items: center; gap: 5px; white-space: nowrap }
+.cover-stats svg { color: #8edbcf }
+.cover-stats b { width: 3px; height: 3px; border-radius: 50%; background: #7886a3 }
+.lobby-skin {
+  display: flex; align-items: center; gap: 12px; text-align: left;
+  margin-top: 21px; padding: 0 12px 0 0; height: 68px; min-width: 235px;
+  border: 1px solid #71829f65; border-radius: 13px; overflow: hidden;
+  color: #eef5ff; background: linear-gradient(110deg, #25304bea, #18263ee8);
 }
-@media (max-width: 570px) {
-  .sidebar { gap: 5px; padding: 7px 10px }
+.lobby-skin:hover { border-color: var(--portrait-accent) }
+.lobby-skin:disabled { cursor: default }
+.lobby-portrait {
+  display: grid; place-items: end center; width: 68px; height: 68px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 70%, var(--portrait-main), #202b45 78%);
+  border-right: 1px solid #71829f55; flex-shrink: 0;
+}
+.lobby-portrait img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom }
+.lobby-skin-info { display: grid; gap: 4px; flex: 1 }
+.lobby-skin-info small { color: #b6c8e0; font-size: 9px; font-weight: 800; letter-spacing: .1em }
+.lobby-skin-info strong { font-size: 15px; font-weight: 750 }
+.lobby-skin > svg { color: var(--portrait-accent); flex-shrink: 0 }
+.stage-badge, .map-label {
+  position: absolute; border: 1px solid #e8f4ff65; border-radius: 30px; background: #25365dba; color: #e6f4ff;
+  font-size: 10px; font-weight: 850; letter-spacing: .14em; padding: 8px 12px; pointer-events: none;
+}
+.stage-badge { top: 20px; right: 23px; gap: 8px }
+.map-label { bottom: 20px; right: 23px; gap: 8px; border-radius: 10px; background: #273859c7 }
+.map-label span { color: var(--mint); border-right: 1px solid #99b5c5; padding-right: 8px }
+.footer {
+  min-height: 56px; padding: 8px clamp(18px, 3.2vw, 52px); gap: 12px; justify-content: space-between;
+  background: #11182c; border-top: 1px solid #303a58; color: #aebbd3; font-size: 12px; font-weight: 600;
+}
+.footer-controls { gap: 9px; flex-wrap: wrap }
+.footer-controls > svg { color: var(--mint) }
+.footer-controls strong { color: #e8edfa; font-size: 13px }
+.foot-divider { height: 21px; width: 1px; background: #384562; margin: 0 3px }
+.key-set { gap: 3px; margin-left: 6px }
+kbd { font: 750 11px "Segoe UI",system-ui,sans-serif; background: #293450; color: #e3e9f8; padding: 3px 6px; border: 1px solid #44506a; border-bottom-width: 2px; border-radius: 5px }
+.footer > button { display: flex; align-items: center; gap: 4px; color: #c2d1e9; font-weight: 700 }
+.hud-score, .hud-time, .hud-rank, .pause-button, .finish-card {
+  background: #15213be8; border: 1px solid #697b9b80; box-shadow: 0 5px 18px #17233c25; backdrop-filter: blur(12px);
+}
+.hud-score { position: absolute; left: 20px; top: 20px; border-radius: 13px; padding: 10px 15px; min-width: 100px; pointer-events: none }
+.hud-score span, .hud-rank div { gap: 6px; color: var(--mint); font-size: 10px; font-weight: 850; letter-spacing: .13em }
+.hud-score strong { font-size: 29px; line-height: 1.1; font-weight: 850 }
+.hud-time { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); gap: 7px; padding: 9px 15px; font-size: 19px; font-weight: 850; border-radius: 11px; font-variant-numeric: tabular-nums }
+.hud-rank { position: absolute; top: 20px; right: 20px; border-radius: 13px; min-width: 150px; padding: 11px 13px; pointer-events: none }
+.hud-rank div { margin-bottom: 7px; color: var(--gold) }
+.hud-rank p, .result-list > div, .help-list > div { display: flex; align-items: center; gap: 9px }
+.hud-rank p { font-size: 12px; padding: 3px 0; color: #c4cce1 }
+.hud-rank p b, .result-list b { flex: 1; overflow: hidden; text-overflow: ellipsis }
+.hud-rank p.you { color: var(--mint) }
+.reticle { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; transform: translate(-50%,-50%); pointer-events: none }
+.reticle:before, .reticle:after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 3px #16213e }
+.reticle:before { top: 5px; left: 1px; width: 10px; height: 2px }
+.reticle:after { left: 5px; top: 1px; height: 10px; width: 2px }
+.pause-button { position: absolute; bottom: 17px; right: 20px; border-radius: 10px; gap: 7px; padding: 8px 12px; font-size: 13px; font-weight: 750 }
+.touch-controls { display: none }
+.finish-overlay, .modal-backdrop { position: absolute; inset: 0; display: grid; place-items: center; background: #0e162a88; z-index: 4; padding: 16px }
+.finish-card, .dialog { width: min(420px, 100%); border-radius: 19px; padding: 25px; box-shadow: 0 18px 55px #080f2780 }
+.finish-card h2, .dialog h2 { font-size: 30px; letter-spacing: -.055em; line-height: 1.15; margin: 8px 0 12px }
+.result-score { gap: 8px; color: var(--mint); font-size: 30px; font-weight: 850; margin: 12px 0 }
+.result-score small { font-size: 14px; color: #c1cce1; font-weight: 650 }
+.result-list { display: grid; gap: 3px; margin: 15px 0; max-height: 310px; overflow: auto }
+.result-list > div, .help-list > div { padding: 9px 11px; border-radius: 8px; background: #293752; font-size: 14px }
+.result-list > div span { color: #a7bad7; font-weight: 750 }
+.result-list strong { color: var(--mint) }
+.finish-card .start-button { width: 100%; margin-top: 15px }
+.subtle-button { justify-content: center; gap: 7px; color: #b7c5df; font-size: 13px; font-weight: 750; padding: 11px; width: 100% }
+.modal-backdrop { position: fixed; z-index: 10; background: #0b122ab3; }
+.dialog { background: #1b2540; border: 1px solid #465574; position: relative; max-height: min(90dvh, 700px); overflow: auto }
+.close { position: absolute; right: 16px; top: 16px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #c0cce2; background: #2b3855 }
+.dialog-kicker { display: flex; align-items: center; gap: 7px; color: var(--mint); font-size: 10px; font-weight: 850; letter-spacing: .16em }
+.dialog p { color: #c4cfe4; font-size: 14px; line-height: 1.5 }
+.dialog .small-note, .small-note { font-size: 12px; color: #a9b7d1; margin: 13px 0 0; line-height: 1.45 }
+.help-list { display: grid; gap: 5px; margin: 15px 0 }
+.help-list > div { justify-content: space-between; gap: 8px }
+.help-list span { color: #b7c6de; font-size: 12px }
+.dialog-primary, .dialog-secondary { width: 100%; margin-top: 15px }
+.dialog-primary { background: var(--mint); color: #142b39; box-shadow: 0 3px 0 #479f90 }
+.dialog-primary:hover { background: #a0f4dd }
+.dialog-secondary { background: #2a3856; border: 1px solid #495a77; color: #edf3ff }
+.input-label { display: grid; gap: 6px; color: #e1e9fa; font-size: 13px; font-weight: 750; margin-top: 14px }
+input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: #121b31; color: #f7f8ff; padding: 10px 12px }
+.or { text-align: center; color: #96a5c1; font-size: 12px; margin: 12px 0 0 }
+.room-box { display: flex; align-items: center; gap: 9px; margin: 15px 0 8px; padding: 10px; border: 1px solid #4f627d; border-radius: 10px; background: #121b31; flex-wrap: wrap }
+.room-box small { color: var(--mint); font-weight: 800; font-size: 10px; letter-spacing: .1em }
+.room-box strong { font-size: 19px; letter-spacing: .13em; flex: 1; user-select: all }
+.room-people { color: #bdcbe2; font-size: 13px; gap: 7px }
+.error-note, .toast { color: #ffd1a6 !important; font-size: 13px; margin-top: 10px; }
+.toast { position: fixed; bottom: 65px; right: 15px; z-index: 8; background: #26334f; padding: 12px; border-radius: 10px }
+.empty-records { display: grid; justify-items: center; text-align: center; gap: 6px; color: #b9c7de; padding: 24px 8px; font-size: 13px }
+.empty-records svg { color: var(--gold) }
+@media (max-width: 900px) {
+  .header { gap: 18px; padding: 0 17px }
+  .nav button { padding: 0 9px; font-size: 12px; gap: 5px }
+  .cover { left: 25px; width: 38vw }
+  .cover h1 { font-size: clamp(48px, 7vw, 65px) }
+  .cover-stats { gap: 6px; font-size: 11px }
+  .cover-stats b { display: none }
+}
+@media (max-width: 650px) {
+  .header { height: 58px; flex-basis: 58px; gap: 7px; padding: 0 10px }
+  .prism-mark { width: 33px; height: 33px }
+  .brand { gap: 5px }
   .brand strong { font-size: 15px }
-  .brand-mark { width: 25px; height: 28px }
-  .side-nav button { padding: 0 7px; height: 33px }
-  .side-nav button span { display: none }
-  .side-nav button svg { width: 19px; height: 19px }
-  .topbar { padding: 0 14px }
-  .main-content { padding: 13px }
-  .hero { min-height: 0; display: block; border-radius: 17px }
-  .hero-copy { width: 100%; padding: 20px 20px 0 }
-  .hero h1 { margin: 12px 0 8px; font-size: 39px }
-  .hero p { max-width: 330px }
-  .hero-scene { position: relative; width: 100%; height: auto; margin: -5px 0 -12px }
-  .hero-scene .island-art { width: 88%; max-height: none }
-  .scene-label { bottom: 15px; right: 10px }
-  .arcade-section { margin-top: 25px }
-  .section-heading h2 { font-size: 23px }
-  .section-heading p { font-size: 12px }
-  .section-icon { width: 37px; height: 37px }
-  .all-games { font-size: 12px }
-  .game-cards, .world-cards { grid-template-columns: 1fr; gap: 12px }
-  .card-art { aspect-ratio: 2.5 }
-  .quest { flex-wrap: wrap; padding: 12px; gap: 9px }
-  .quest-progress { margin-left: 0; flex: 1 }
-  .editor-layout { grid-template-columns: 1fr }
-  .inventory-list { grid-template-columns: repeat(2,1fr) }
-  .split { align-items: flex-start; flex-wrap: wrap }
-  .star-label { display: none }
+  .brand small { font-size: 7px; letter-spacing: .12em }
+  .nav { gap: 2px; margin-left: auto }
+  .nav button { height: 35px; padding: 0 7px }
+  .nav button span, .fullscreen, .profile strong { display: none }
+  .header-actions { margin-left: 0; gap: 0 }
+  .profile { padding: 3px; border: 0 }
+  .stage { min-height: 540px; height: calc(100dvh - 105px) }
+  .preview .cover-shade { background: linear-gradient(0deg,#11182cf5 0%,#11182cd9 25%,#11182c25 55%,transparent 70%) }
+  .cover { top: auto; bottom: 22px; left: 20px; right: 20px; width: auto; transform: none }
+  .cover h1 { margin: 9px 0 6px; font-size: 49px }
+  .cover p { font-size: 14px; max-width: 310px; line-height: 1.4 }
+  .cover-actions { margin-top: 13px }
+  .start-button, .guide-button { min-height: 40px; padding: 0 11px; font-size: 13px }
+  .cover-stats { margin-top: 14px }
+  .lobby-skin { margin-top: 12px; height: 48px; min-width: 210px }
+  .lobby-portrait { height: 48px; width: 48px }
+  .stage-badge { right: 10px; top: 10px; padding: 6px 9px; font-size: 9px }
+  .map-label { display: none }
+  .footer { min-height: 42px; padding: 6px 12px }
+  .footer-controls .key-set, .footer-controls .key-set + span, .foot-divider { display: none }
+  .hud-score, .hud-time, .hud-rank { top: 9px }
+  .hud-score { left: 9px; min-width: 63px; padding: 6px 8px }
+  .hud-score span { font-size: 8px; gap: 3px }
+  .hud-score strong { font-size: 22px }
+  .hud-time { font-size: 14px; padding: 7px }
+  .hud-rank { right: 9px; min-width: 85px; padding: 6px 8px }
+  .hud-rank p { font-size: 10px; gap: 4px }
+  .hud-rank div { font-size: 8px; gap: 3px }
+  .pause-button { bottom: 10px; right: 10px }
+}
+@media (pointer: coarse), (max-width: 650px) {
+  .touch-controls { position: absolute; bottom: 14px; left: 14px; right: 72px; display: flex; justify-content: space-between; align-items: end; pointer-events: none }
+  .touch-controls button { pointer-events: auto; touch-action: none; display: grid; place-items: center; background: #172541c7; border: 1px solid #8ca4bc; border-radius: 12px; width: 39px; height: 39px; color: white; font-size: 9px; font-weight: 850 }
+  .touch-pad { display: grid; grid-template-columns: repeat(3,39px); gap: 4px }
+  .touch-pad button:first-child { grid-column: 2 }
+  .touch-pad button:nth-child(2) { grid-column: 1 }
+  .touch-actions { display: flex; gap: 5px; align-items: end }
+  .touch-actions button { width: 49px; height: 49px; border-radius: 50%; background: #25685ddc }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important }
+  *, *:before, *:after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important }
 }

@@ -1,47 +1,67 @@
-# Pixelborough
+# Prism Run Arena
 
-Eine spielbare Browser-Pixelwelt mit Starter-Lobby, begehbarer Insel, Baukatalog und drei Arcade-Spielen.
+## Figuren und Arena
 
-## Start
+Im Menü **Skins** stehen fünf individuell in Blender modellierte Figuren zur Auswahl. Stikerpo ist der Boss im violett-goldenen Mantel. Elipopeli 256 ist der General im petrolfarbenen Design. Dazu kommen Mossbyte, Novabloom und Citrusglide.
 
-Voraussetzungen sind Node.js 22.12 oder neuer und npm.
+Die Auswahl wird auf dem Gerät gespeichert und in Mehrspielerräumen an die anderen Spieler übertragen. Vor dem Beitritt oder Erstellen eines Raums kann der Skin gewechselt werden.
+
+Die Arena liegt über einem in Blender gestalteten Inselarchipel. Bodenmarkierungen, Wanddetails und animierte Figuren sind im Spiel eingebunden. Die Generatoren und ihre Aufrufe stehen in [blender/README.md](blender/README.md).
+
+Ein eigenständig startbares 3D-Parkour-Spiel für Windows x64. Sammle in einer
+zweiminütigen Runde möglichst viele Prismen, nutze die Sprungroute und spiele
+gegen Bots oder Freunde in einem Raum.
+
+## Windows spielen
+
+Die portable Datei `Prism-Run-Arena-1.0.0-win-x64.exe` starten. Ein Browser und
+eine separate Node.js-Installation werden zum Spielen nicht benötigt.
+Die EXE wird beim Desktop-Build erzeugt und als GitHub-Actions-Artefakt angeboten.
+
+## Steuerung
+
+| Aktion | Taste |
+| --- | --- |
+| Laufen | WASD oder Pfeiltasten |
+| Springen | Leertaste |
+| Sprinten | Umschalt gedrückt halten |
+| Kamera drehen | Q / E oder Ziehen mit der Maus |
+| Menü | Esc |
+
+Die Oberfläche bietet zusätzlich Touch-Steuerung. Die Bestenliste speichert
+Ergebnisse lokal auf dem jeweiligen Gerät.
+
+## Mehrspieler
+
+Im Menü „Mehrspieler“ einen Raum erstellen und den achtstelligen Code teilen.
+Bis zu acht Spieler können beitreten. Der Host startet die Runde und muss
+verbunden bleiben. Der Raumdienst von PeerJS benötigt eine Internetverbindung.
+Positionen und Punktestände werden zwischen den Spielern übertragen. Die
+Prismen werden pro Spieler simuliert.
+
+## Entwicklung und Windows-Build
+
+Voraussetzungen sind Node.js 22.12 oder neuer und npm. Für die portable
+Windows-Ausgabe wird ein Windows-x64-Build-Rechner empfohlen.
 
 ~~~sh
 npm ci
-npm run dev
-~~~
-
-Die im Terminal angezeigte lokale Adresse im Browser öffnen.
-
-## Prüfungen und Build
-
-~~~sh
 npm test
-npm run build
-npm run preview
+npm run desktop:dev
+npm run desktop:build
 ~~~
 
-Der Produktionsbuild liegt in `dist/`. Das Verzeichnis kann auf einem statischen Webhost bereitgestellt werden. Vite verwendet relative Asset-Pfade.
+Die portable EXE liegt anschließend unter `release/desktop/`. Die
+GitHub-Actions-Workflow-Datei `.github/workflows/desktop.yml` baut und testet
+die Windows-Version bei Änderungen auf `main`. Das Ergebnis steht im jeweiligen
+Actions-Lauf unter „Artifacts“ als `Prism-Run-Arena-Windows` bereit.
 
-## Spielen
+## Technik
 
-- In der Lobby die Insel oder die Arcade öffnen.
-- Im Erkunden-Modus freie Felder antippen oder die Pfeiltasten verwenden.
-- Im Bau-Modus Objekte auswählen, auf freie Felder setzen oder mit dem Löschmodus entfernen.
-- In Color Rush passende Symbole antippen, in Block Dash springen und in Memory Garden Paare finden.
-- Sterne schalten zusätzliche Dekorationen frei. Nach drei abgeschlossenen Runden pro UTC-Woche gibt es einmalig zehn Bonussterne.
-- Über „Insel teilen“ lässt sich eine Momentaufnahme der Insel als Link weitergeben. Der Link funktioniert für andere, sobald die Website unter einer erreichbaren Adresse bereitgestellt ist.
+Three.js rendert die 3D-Arena. Electron stellt das eigenständige Desktop-Fenster
+bereit. Die eingebettete Oberfläche und die Modelle werden lokal geladen.
+Originale Modelle liegen als GLB unter `public/models/`. Der Blender-Generator
+und seine Maßdokumentation befinden sich unter `blender/`.
 
-## Umfang
-
-Der Spielstand wird im lokalen Browser gespeichert. Die Weltkarte enthält gestaltete Beispielinseln. Geteilte Inseln sind Momentaufnahmen im Link. Ein gemeinsamer Server, Konten, synchronisierte Spielstände und Live-Mehrspielerfunktionen sind in dieser Version noch nicht enthalten.
-
-## Aufbau
-
-- `src/Art.tsx` enthält die isometrische SVG-Grafik und die Arcade-Illustrationen.
-- `src/Games.tsx` enthält die drei Minispiele.
-- `src/model.js` enthält Spiellogik, Platzierung, Wegfindung und Speicherung.
-- `src/main.tsx` und `src/style.css` enthalten Oberfläche und Navigation.
-- `tests/` enthält Tests für das Spielmodell.
-
-Die Oberfläche verwendet React, TypeScript und Vite. Die Pixelgrafiken sind im Projekt als SVG gezeichnet.
+Die Spielsimulation, Wegführung der Bots und lokale Bestenliste werden durch
+automatisierte Tests geprüft. WebGL-Unterstützung ist für die Darstellung nötig.

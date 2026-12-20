@@ -1,0 +1,31 @@
+name: Build Prism Run Desktop
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Test
+        run: npm test
+      - name: Build Windows game
+        run: npm run desktop:build
+      - name: Upload portable game
+        uses: actions/upload-artifact@v4
+        with:
+          name: Prism-Run-Arena-Windows
+          path: release/desktop/*.exe
+          if-no-files-found: error
+          retention-days: 14

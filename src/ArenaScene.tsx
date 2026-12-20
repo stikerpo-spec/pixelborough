@@ -1,0 +1,488 @@
+import { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { ARENA_BOXES, createGame, stepGame, type GameState, type Input } from './simulation'
+import type { RemotePlayer } from './multiplayer'
+import { type SkinId, skins } from './skins'
+import modelUrls from 'virtual:prism-models'
+
+export type Mode = 'preview' | 'playing' | 'finished'
+export type SceneSnapshot = { score: number; remaining: number; standings: { name: string; score: number }[] }
+type Props = {
+  mode: Mode
+  runId: number
+  multiplayer: boolean
+  remotes: RemotePlayer[]
+  onSnapshot: (snapshot: SceneSnapshot) => void
+  onPosition: (p: { x: number; y: number; z: number; score: number }) => void
+  onFinish: (score: number) => void
+  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean }
+  paused: boolean
+  skin: SkinId
+}
+const botNames = ['Nova', 'Echo', 'Luma', 'Flux', 'Sol', 'Orbit']
+const material = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: .72, ...extra })
+const palette = {
+  edge: material('#253354'), dark: material('#30365e'), wall: material('#595894'),
+  trim: material('#f7ac69', { emissive: '#6e3215', emissiveIntensity: .23 }),
+  mint: material('#58ead5', { emissive: '#1b7369', emissiveIntensity: .5 }),
+  violet: material('#9e83ee'), deck: material('#6b94a6'), stone: material('#667b9c'),
+}
+function mesh(geometry: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, shadow = true) {
+  const m = new THREE.Mesh(geometry, mat)
+  m.position.set(x, y, z)
+  m.castShadow = shadow; m.receiveShadow = true
+  return m
+}
+function block(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, bevel = .08) {
+  return mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(bevel, w / 3, h / 3, d / 3)), mat, x, y, z)
+}
+function floorTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2048
+  const c = canvas.getContext('2d')!
+  const s = 2048 / 44
+  c.fillStyle = '#24374f'; c.fillRect(0, 0, 2048, 2048)
+  let seed = 8472
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+  const shades = ['#425d75', '#48647c', '#456078', '#49667c', '#405a73']
+  const tile = 2048 / 22
+  for (let x = 0; x < 22; x++) for (let y = 0; y < 22; y++) {
+    const a = x * tile, b = y * tile
+    c.fillStyle = shades[Math.floor(random() * shades.length)]
+    c.fillRect(a + 1.7, b + 1.7, tile - 3.4, tile - 3.4)
+    c.strokeStyle = '#7890a0'; c.globalAlpha = .48; c.lineWidth = 1
+    c.beginPath(); c.moveTo(a + 4, b + tile - 4); c.lineTo(a + 4, b + 4); c.lineTo(a + tile - 4, b + 4); c.stroke()
+    c.globalAlpha = 1
+    for (const [dx, dy] of [[9, 9], [tile - 9, tile - 9]]) {
+      c.fillStyle = '#263d55'; c.beginPath(); c.arc(a + dx, b + dy, 2.5, 0, Math.PI * 2); c.fill()
+      c.fillStyle = '#8294a0'; c.fillRect(a + dx - 1, b + dy - 1, 2, 1)
+    }
+  }
+  // Fine grain keeps broad surfaces from looking perfectly flat.
+  for (let i = 0; i < 115000; i++) {
+    c.fillStyle = i % 2 ? '#a7b9c5' : '#152b42'; c.globalAlpha = .075
+    c.fillRect(random() * 2048, random() * 2048, 1 + random() * 2, 1)
+  }
+  c.globalAlpha = 1
+  c.save(); c.translate(1024, 1024); c.scale(s, s)
+  const hex = (r: number) => {
+    c.beginPath()
+    for (let i = 0; i <= 6; i++) {
+      const a = Math.PI / 3 * i + Math.PI / 6
+      const x = Math.cos(a) * r, y = Math.sin(a) * r
+      if (!i) c.moveTo(x, y); else c.lineTo(x, y)
+    }
+    c.closePath()
+  }
+  for (const [r, width, color] of [[5.5, .12, '#7bc9c5'], [5.8, .035, '#b8ddd2'], [7.6, .055, '#7896a4']] as const) {
+    hex(r); c.strokeStyle = color; c.lineWidth = width; c.stroke()
+  }
+  c.strokeStyle = '#b2c5bd'; c.globalAlpha = .65; c.lineWidth = .075; c.setLineDash([.3, .45])
+  hex(8.05); c.stroke(); c.setLineDash([]); c.globalAlpha = 1
+  for (let i = 0; i < 6; i++) {
+    c.save(); c.rotate(i * Math.PI / 3)
+    c.fillStyle = '#6faaa9'; c.globalAlpha = .66
+    for (let j = 0; j < 5; j++) {
+      c.beginPath(); c.moveTo(-.38, 9 + j * .7); c.lineTo(0, 9.35 + j * .7)
+      c.lineTo(.38, 9 + j * .7); c.lineTo(.38, 9.18 + j * .7)
+      c.lineTo(0, 9.55 + j * .7); c.lineTo(-.38, 9.18 + j * .7); c.fill()
+    }
+    c.restore()
+  }
+  c.globalAlpha = 1
+  for (const [x, y, label, color] of [
+    [-14, -14, '01  /  AURORA', '#82d9ce'], [14, -14, '02  /  SOLAR', '#f1bb79'],
+    [-14, 14, '03  /  DUSK', '#bd9cf2'], [14, 14, '04  /  SKY', '#82d9ce'],
+  ] as const) {
+    c.save(); c.translate(x, y); c.fillStyle = '#293f58'; c.globalAlpha = .8
+    c.fillRect(-2.2, -.65, 4.4, 1.3); c.globalAlpha = 1
+    c.fillStyle = color; c.fillRect(-2.2, -.65, .12, 1.3)
+    c.font = 'bold .45px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'
+    c.fillText(label, .1, 0, 3.9); c.restore()
+  }
+  c.restore()
+  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+function skyTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 512
+  const c = canvas.getContext('2d')!, g = c.createLinearGradient(0, 0, 0, 512)
+  g.addColorStop(0, '#5767b1'); g.addColorStop(.38, '#91aee2'); g.addColorStop(.7, '#c7dce9'); g.addColorStop(1, '#e8cad4')
+  c.fillStyle = g; c.fillRect(0, 0, 32, 512)
+  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+function signTexture(text: string, sub: string) {
+  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256
+  const c = canvas.getContext('2d')!
+  c.fillStyle = '#344f67'; c.fillRect(0, 0, 512, 256)
+  c.strokeStyle = '#82e3d3'; c.lineWidth = 8; c.strokeRect(12, 12, 488, 232)
+  c.fillStyle = '#b7f5df'; c.font = 'bold 100px system-ui'; c.textAlign = 'center'; c.fillText(text, 256, 132)
+  c.fillStyle = '#f8c989'; c.font = 'bold 27px system-ui'; c.fillText(sub, 256, 190)
+  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+function buildArena(scene: THREE.Scene) {
+  const arena = new THREE.Group(); scene.add(arena)
+  const floorMat = material('#ffffff', { map: floorTexture() })
+  arena.add(block(47, 1.4, 47, palette.edge, 0, -1.05, 0, .35))
+  arena.add(block(47.5, .2, 47.5, palette.trim, 0, -1.7, 0))
+  arena.add(block(46.4, .75, 46.4, palette.wall, 0, -2.13, 0, .22))
+  const underside = mesh(new THREE.CylinderGeometry(33, 23, 5, 4), palette.dark, 0, -4.7, 0)
+  underside.rotation.y = Math.PI / 4; arena.add(underside)
+  const floor = mesh(new THREE.PlaneGeometry(44, 44), floorMat, 0, .006, 0, false)
+  floor.rotation.x = -Math.PI / 2; arena.add(floor)
+  for (const b of ARENA_BOXES) {
+    if (b.id === 'floor') continue
+    const { x, y, z } = b.center, { x: w, y: h, z: d } = b.size
+    const wall = b.id.includes('wall'), pillar = b.id.includes('pillar')
+    arena.add(block(w, h, d, wall ? palette.wall : pillar ? palette.stone : palette.deck, x, y, z))
+    arena.add(block(w + .035, .12, d + .035, wall ? palette.trim : palette.mint, x, y + h / 2 - .18, z, .035))
+    if (!wall && !pillar) {
+      arena.add(block(w - .16, .055, d - .16, palette.deck, x, y + h / 2 + .003, z, .025))
+      const top = y + h / 2 + .036
+      const accent = b.id.includes('west') || b.id.includes('north') ? palette.violet : palette.trim
+      for (const side of [-1, 1]) {
+        arena.add(block(w - .38, .018, .055, accent, x, top, z + side * (d / 2 - .24), .008))
+        arena.add(block(.055, .018, d - .38, accent, x + side * (w / 2 - .24), top, z, .008))
+      }
+      if (w >= 4 && d >= 3) {
+        const inlay = mesh(new THREE.RingGeometry(.65, .71, 6), palette.mint, x, top + .012, z, false)
+        inlay.rotation.x = -Math.PI / 2; arena.add(inlay)
+      }
+    }
+    if (wall) {
+      const alongX = w > d
+      arena.add(block(w + .1, .17, d + .1, palette.trim, x, y + h / 2, z))
+      for (let i = -20; i <= 20; i += 4) {
+        arena.add(block(alongX ? .12 : .73, 1.7, alongX ? .73 : .12, palette.dark,
+          alongX ? i : x, .95, alongX ? z : i, .035))
+      }
+    }
+  }
+  // Floor markings guide the eye toward the central terrace.
+  const stripe = material('#e9c183', { emissive: '#68401b', emissiveIntensity: .12 })
+  const line = new THREE.PlaneGeometry(.09, 8)
+  for (const x of [-3.1, 3.1]) for (const z of [-14, 14]) {
+    const m = mesh(line, stripe, x, .018, z, false); m.rotation.x = -Math.PI / 2; arena.add(m)
+  }
+  const ring = mesh(new THREE.RingGeometry(1.7, 1.76, 48), palette.mint, 0, 2.141, 0, false)
+  ring.rotation.x = -Math.PI / 2; arena.add(ring)
+  for (const [text, x, z, rot] of [['01', 0, 10, 0], ['02', -10, -5, Math.PI / 2], ['03', 12, 3, -Math.PI / 2]] as const) {
+    const mat = material('#ffffff', { map: signTexture(text, 'PRISM PLAZA') })
+    const m = mesh(new THREE.PlaneGeometry(2.5, 1.25), mat, x, .025, z, false)
+    m.rotation.set(-Math.PI / 2, 0, rot); arena.add(m)
+  }
+  // Inlaid route markers and colored deck edges give the plaza a readable layout.
+  const markings = [palette.mint, palette.trim, palette.violet]
+  for (const [cx, cz, angle, color] of [
+    [-10, -2, 0, 0], [10, 3, Math.PI, 1], [4, -11, Math.PI / 2, 2],
+    [-5, 12, -Math.PI / 2, 0], [-16, 5, 0, 1], [16, -6, Math.PI, 2],
+  ]) {
+    const lane = new THREE.Group(); lane.position.set(cx, .028, cz); lane.rotation.y = angle
+    for (let i = 0; i < 3; i++) {
+      for (const side of [-1, 1]) {
+        const dash = mesh(new THREE.PlaneGeometry(.12, .85), markings[color], side * .24, 0, i * .72, false)
+        dash.rotation.set(-Math.PI / 2, 0, side * .65); lane.add(dash)
+      }
+    }
+    arena.add(lane)
+  }
+  for (const x of [-18, -9, 0, 9, 18]) {
+    for (const z of [-21.64, 21.64]) {
+      arena.add(block(2.7, .12, .08, palette.mint, x, 1.9, z, .03))
+      arena.add(block(1.7, .07, .09, palette.trim, x, 1.61, z, .025))
+    }
+  }
+  return arena
+}
+function createBeacon(scene: THREE.Scene) {
+  const beacon = new THREE.Group(); beacon.position.y = 7.5; scene.add(beacon)
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: '#62e8db', emissive: '#167e79', emissiveIntensity: .35, metalness: .12,
+    roughness: .18, transparent: true, opacity: .76, side: THREE.DoubleSide, flatShading: true,
+  })
+  const crystal = mesh(new THREE.OctahedronGeometry(1, 0), glass, 0, 0, 0)
+  crystal.scale.set(1.45, 2.65, 1.45); beacon.add(crystal)
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.OctahedronGeometry(1, 0)),
+    new THREE.LineBasicMaterial({ color: '#bbfff0', transparent: true, opacity: .78 }),
+  )
+  edges.scale.copy(crystal.scale); beacon.add(edges)
+  for (const y of [-2.7, -2.35, 2.7]) {
+    const ring = mesh(new THREE.TorusGeometry(y > 0 ? .43 : 1.15, .045, 6, 48), y > 0 ? palette.trim : palette.mint, 0, y, 0, false)
+    ring.rotation.x = Math.PI / 2; beacon.add(ring)
+  }
+  const halo = new THREE.Group(); halo.position.y = 4.65; scene.add(halo)
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6
+    const part = block(.19, .12, .58, i % 3 === 0 ? palette.trim : palette.mint,
+      Math.cos(a) * 1.85, 0, Math.sin(a) * 1.85, .045)
+    part.rotation.y = -a; halo.add(part)
+  }
+  return { beacon, halo }
+}
+function fallbackAvatar() {
+  const g = new THREE.Group(), suit = material('#ffb96c'), boots = material('#353758'), visor = material('#65eddf', { metalness: .35 })
+  g.add(block(.28, .58, .34, boots, -.19, .3, 0), block(.28, .58, .34, boots, .19, .3, 0))
+  g.add(block(.68, .68, .42, suit, 0, .95, 0), block(.62, .5, .5, suit, 0, 1.52, 0))
+  g.add(block(.5, .22, .08, visor, 0, 1.57, -.26))
+  g.add(block(.23, .62, .3, suit, -.48, .98, 0), block(.23, .62, .3, suit, .48, .98, 0))
+  return g
+}
+function environment(scene: THREE.Scene) {
+  let seed = 42
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+  const cloudMat = material('#e5e9f5', { roughness: 1 })
+  const cloudGeo = new THREE.IcosahedronGeometry(1, 1)
+  for (let i = 0; i < 13; i++) {
+    const angle = i / 13 * Math.PI * 2, distance = 65 + rand() * 24
+    const group = new THREE.Group()
+    group.position.set(Math.sin(angle) * distance, -7 + rand() * 11, Math.cos(angle) * distance)
+    for (let j = 0; j < 3; j++) {
+      const c = mesh(cloudGeo, cloudMat, j * 2.2, rand() * .8, rand() * 2, false)
+      c.scale.set(2.5 + rand() * 3, .7 + rand() * 1.3, 2 + rand() * 2); group.add(c)
+    }
+    scene.add(group)
+  }
+}
+function nameTag(name: string) {
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64
+  const c = canvas.getContext('2d')!
+  c.fillStyle = '#172640e8'; c.beginPath(); c.roundRect(2, 2, 252, 60, 18); c.fill()
+  c.strokeStyle = '#91e8d2'; c.lineWidth = 3; c.stroke()
+  c.fillStyle = '#e8fff6'; c.font = 'bold 28px system-ui'; c.textAlign = 'center'
+  c.textBaseline = 'middle'; c.fillText(name.slice(0, 15), 128, 32, 235)
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }))
+  tag.scale.set(2, .5, 1)
+  return tag
+}
+export function ArenaScene(props: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const live = useRef(props); live.current = props
+  const game = useRef<GameState>(createGame(3))
+  const [unavailable, setUnavailable] = useState(false)
+  useEffect(() => {
+    game.current = createGame(props.multiplayer ? 0 : 3)
+  }, [props.runId, props.multiplayer])
+  useEffect(() => {
+    const el = host.current
+    if (!el) return
+    let renderer: THREE.WebGLRenderer
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }) }
+    catch { setUnavailable(true); return }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7))
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08
+    el.appendChild(renderer.domElement)
+    const scene = new THREE.Scene(); scene.background = skyTexture()
+    scene.fog = new THREE.Fog('#b9cce9', 85, 145)
+    const camera = new THREE.PerspectiveCamera(43, 1, .1, 220)
+    scene.add(new THREE.HemisphereLight('#e7efff', '#a990c9', 1.65))
+    const sun = new THREE.DirectionalLight('#fff0d4', 2.7)
+    sun.position.set(13, 28, 12); sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 85 })
+    sun.shadow.camera.updateProjectionMatrix()
+    sun.shadow.bias = -.00025; sun.shadow.normalBias = .035; scene.add(sun)
+    const fill = new THREE.DirectionalLight('#a3b9ff', .85); fill.position.set(-15, 8, -16); scene.add(fill)
+    buildArena(scene); environment(scene)
+    const { beacon, halo } = createBeacon(scene)
+    let loadedBeacon: THREE.Object3D | null = null
+    const loader = new GLTFLoader()
+    const actors: THREE.Object3D[] = Array.from({ length: 10 }, () => fallbackAvatar())
+    actors.forEach(a => scene.add(a))
+    const requested: (SkinId | null)[] = actors.map(() => null)
+    const skinModels = new Map<SkinId, Promise<THREE.Object3D>>()
+    const joints: Record<string, THREE.Object3D>[] = actors.map(() => ({}))
+    const tags = actors.map(() => {
+      const tag = nameTag(''); scene.add(tag); tag.visible = false
+      return { tag, name: '' }
+    })
+    const crystals = game.current.orbs.map(() => {
+      const g = new THREE.Group()
+      g.add(mesh(new THREE.OctahedronGeometry(.43), material('#4ef0d6', { metalness: .22, roughness: .22, emissive: '#168875', emissiveIntensity: .7 }), 0, 0, 0))
+      scene.add(g); return g
+    })
+    const decorations = new THREE.Group(); scene.add(decorations)
+    let disposed = false
+    const addModel = (name: string, place: (model: THREE.Object3D) => void) => {
+      loader.load(modelUrls[name], gltf => {
+        if (disposed) return
+        place(gltf.scene)
+      }, undefined, () => { /* Keep procedural fallbacks if a model cannot be loaded. */ })
+    }
+    const useSkin = (index: number, id: SkinId) => {
+      if (requested[index] === id) return
+      requested[index] = id
+      let model = skinModels.get(id)
+      if (!model) {
+        model = new Promise((resolve, reject) => {
+          const url = modelUrls['skin-' + id]
+          if (!url) { reject(new Error('Skin fehlt')); return }
+          loader.load(url, gltf => resolve(gltf.scene), undefined, reject)
+        })
+        skinModels.set(id, model)
+      }
+      void model.then(template => {
+        if (disposed || requested[index] !== id) return
+        const old = actors[index], next = clone(template)
+        next.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true } })
+        next.position.copy(old.position); next.rotation.copy(old.rotation); next.visible = old.visible
+        const parts: Record<string, THREE.Object3D> = {}
+        for (const name of ['head', 'arm_l', 'arm_r', 'leg_l', 'leg_r', 'cape']) {
+          const part = next.getObjectByName(name)
+          if (part) parts[name] = part
+        }
+        joints[index] = parts
+        scene.remove(old); actors[index] = next; scene.add(next)
+      }).catch(() => { /* The fallback remains visible if loading fails. */ })
+    }
+    addModel('environment-horizon', model => decorations.add(model))
+    addModel('environment-trim', model => decorations.add(model))
+    addModel('crystal', model => {
+      crystals.forEach(g => { g.clear(); const m = clone(model); m.position.y = -.55; g.add(m) })
+    })
+    addModel('pillar', model => {
+      for (const [x, z] of [[-23.4, -23.4], [23.4, -23.4], [-23.4, 23.4], [23.4, 23.4]]) {
+        const m = clone(model); m.position.set(x, -.1, z); m.scale.setScalar(1.3); decorations.add(m)
+      }
+    })
+    addModel('beacon', model => {
+      scene.remove(beacon, halo)
+      loadedBeacon = model
+      model.position.set(0, 4.9, 0)
+      decorations.add(model)
+    })
+    const keys = new Set<string>()
+    let yaw = 0, drag = false, pointerX = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
+    const input = (): Input => ({
+      forward: Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + live.current.touch.forward,
+      strafe: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + live.current.touch.strafe,
+      jump: keys.has('Space') || live.current.touch.jump,
+      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || live.current.touch.sprint, yaw,
+    })
+    const keyDown = (e: KeyboardEvent) => {
+      if (live.current.mode !== 'playing' || live.current.paused || (e.target instanceof HTMLElement && ['INPUT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName))) return
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+        e.preventDefault(); keys.add(e.code)
+      }
+    }
+    const keyUp = (e: KeyboardEvent) => keys.delete(e.code)
+    const blur = () => { keys.clear(); drag = false }
+    const down = (e: PointerEvent) => {
+      if (live.current.mode !== 'playing' || live.current.paused) return
+      drag = true; pointerX = e.clientX; renderer.domElement.setPointerCapture(e.pointerId)
+    }
+    const move = (e: PointerEvent) => { if (drag) { yaw -= (e.clientX - pointerX) * .006; pointerX = e.clientX } }
+    const up = () => { drag = false }
+    window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur)
+    renderer.domElement.addEventListener('pointerdown', down); renderer.domElement.addEventListener('pointermove', move)
+    renderer.domElement.addEventListener('pointerup', up); renderer.domElement.addEventListener('pointercancel', up)
+    const resize = () => {
+      const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1)
+      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix()
+    }
+    const observer = new ResizeObserver(resize); observer.observe(el); resize()
+    const animate = (time: number) => {
+      frame = requestAnimationFrame(animate)
+      const dt = last ? Math.min((time - last) / 1000, .08) : 0; last = time
+      const p = live.current, state = game.current
+      beacon.rotation.y = time * .00035
+      beacon.position.y = 7.5 + Math.sin(time * .0014) * .16
+      halo.rotation.y = time * .0002
+      if (loadedBeacon) {
+        loadedBeacon.rotation.y = time * .00018
+        loadedBeacon.position.y = 4.9 + Math.sin(time * .0014) * .13
+      }
+      if (currentRun !== p.runId) { currentRun = p.runId; yaw = 0; finished = false; keys.clear() }
+      if (p.mode === 'playing' && !p.paused && state.phase === 'playing') {
+        yaw += (Number(keys.has('KeyQ')) - Number(keys.has('KeyE')) + p.touch.turn) * dt * 2.1
+        const updated = stepGame(state, input(), dt)
+        if (updated.phase === 'finished' && !finished) { finished = true; p.onFinish(state.player.score) }
+      }
+      const preview = p.mode === 'preview'
+      const all = [state.player, ...state.bots]
+      const remote = preview ? [] : p.remotes
+      actors.forEach((a, i) => {
+        const actor = all[i], r = remote[i - all.length]
+        a.visible = !!actor || !!r
+        if (actor || r) {
+          const id = i === 0 ? p.skin : r?.skin || skins[i % skins.length].id
+          useSkin(i, id)
+        }
+        if (actor) {
+          a.position.set(actor.position.x, actor.position.y, actor.position.z)
+          a.rotation.y = actor.yaw
+          const moving = Math.hypot(actor.velocity.x, actor.velocity.z) > .3 && !preview
+          a.rotation.z = moving ? Math.sin(time * .012 + i) * .035 : 0
+          if (moving && actor.grounded) a.position.y += Math.abs(Math.sin(time * .012 + i)) * .035
+          const pose = joints[i], stride = moving ? Math.sin(time * .012 + i) * .72 : 0
+          if (pose.leg_l) pose.leg_l.rotation.x = stride
+          if (pose.leg_r) pose.leg_r.rotation.x = -stride
+          if (pose.arm_l) pose.arm_l.rotation.x = -stride * .8
+          if (pose.arm_r) pose.arm_r.rotation.x = stride * .8
+          if (pose.head) pose.head.rotation.y = Math.sin(time * .001 + i) * .045
+          if (pose.cape) pose.cape.rotation.x = Math.sin(time * .003 + i) * (moving ? .13 : .025)
+        } else if (r) { a.position.set(r.x, r.y, r.z); a.rotation.y = 0 }
+        const label = i === 0 || preview ? '' : actor ? botNames[i - 1] : r?.name || ''
+        const t = tags[i]
+        if (label && label !== t.name) {
+          scene.remove(t.tag); t.tag.material.map?.dispose(); t.tag.material.dispose()
+          t.tag = nameTag(label); t.name = label; scene.add(t.tag)
+        }
+        t.tag.visible = !!label && a.visible
+        if (t.tag.visible) t.tag.position.copy(a.position).add(new THREE.Vector3(0, 2.2, 0))
+      })
+      crystals.forEach((g, i) => {
+        const orb = state.orbs[i]; if (!orb) return
+        g.visible = orb.active; g.position.set(orb.position.x, orb.position.y + Math.sin(time * .002 + i) * .11, orb.position.z)
+        g.rotation.y = time * .00065 + i
+      })
+      if (preview) {
+        const t = Math.sin(time * .00012) * .025
+        const aspect = Math.max(.3, el.clientWidth / Math.max(el.clientHeight, 1))
+        const scale = 1.17
+        const fov = Math.min(95, 2 * Math.atan(Math.tan(43 * Math.PI / 360) * Math.max(1, 1.55 / aspect)) * 180 / Math.PI)
+        if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix() }
+        camera.position.set((32 + t * 20) * scale, 32 * scale, (40 - t * 20) * scale)
+        camera.lookAt(0, -.5, 0)
+        const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1)
+        camera.setViewOffset(w, h, w > 800 ? -w * .17 : 0, w > 800 ? 0 : h * .17, w, h)
+      } else {
+        if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix() }
+        camera.clearViewOffset()
+        const a = state.player.position
+        const target = new THREE.Vector3(a.x, a.y + 1.15, a.z)
+        const pos = new THREE.Vector3(a.x + Math.sin(yaw) * 5.2, a.y + 3.25, a.z + Math.cos(yaw) * 5.2)
+        camera.position.lerp(pos, 1 - Math.exp(-dt * 12)); camera.lookAt(target)
+      }
+      if (time - snapshotAt > 100 && !preview) {
+        snapshotAt = time
+        p.onSnapshot({ score: state.player.score, remaining: state.remaining, standings: [
+          { name: 'Du', score: state.player.score }, ...state.bots.map((b, i) => ({ name: botNames[i], score: b.score })),
+          ...remote.map(r => ({ name: r.name, score: r.score })),
+        ].sort((a, b) => b.score - a.score) })
+        p.onPosition({ ...state.player.position, score: state.player.score })
+      }
+      renderer.render(scene, camera)
+    }
+    frame = requestAnimationFrame(animate)
+    return () => {
+      disposed = true; cancelAnimationFrame(frame); observer.disconnect()
+      window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur)
+      renderer.domElement.removeEventListener('pointerdown', down); renderer.domElement.removeEventListener('pointermove', move)
+      renderer.domElement.removeEventListener('pointerup', up); renderer.domElement.removeEventListener('pointercancel', up)
+      scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => m.dispose()) } })
+      tags.forEach(({ tag }) => { tag.material.map?.dispose(); tag.material.dispose() })
+      if (scene.background instanceof THREE.Texture) scene.background.dispose()
+      renderer.dispose(); renderer.domElement.remove()
+    }
+  }, [])
+  return <div className="scene-host" ref={host} aria-label="Interaktive 3D-Arena">
+    {unavailable && <div className="webgl-error">Die 3D-Ansicht konnte nicht gestartet werden. Bitte öffne die Seite in einem Browser mit WebGL-Unterstützung.</div>}
+  </div>
+}

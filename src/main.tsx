@@ -1,260 +1,273 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronRight, Clock3, Compass, Copy, Gamepad2, Grid2X2, House, Map, MousePointer2, Pickaxe, Settings2, Sparkles, Star, Trash2, Trophy, UserRound, Volume2, VolumeX, WandSparkles } from 'lucide-react'
-import { Island, GameArt, decorations, type Decoration, type GameId, type Placed } from './Art'
-import { GameScreen, gameInfo } from './Games'
-import { canPlace, decodeIsland, encodeIsland, findPath, finishRound, freshState, normalizeState, occupied, validTile } from './model.js'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronRight, Clock3, Copy, Expand, Gamepad2, Keyboard, Layers3, LogOut, Palette, Play, RotateCcw, Sparkles, Trophy, UsersRound, X } from 'lucide-react'
+import type { Mode, SceneSnapshot } from './ArenaScene'
+import { ArenaRoom, loadLeaderboard, recordScore, type LeaderboardEntry, type RemotePlayer, type RoomStatus } from './multiplayer'
+import { ORB_SPAWNS, ROUND_SECONDS } from './simulation'
+import { SkinPicker } from './SkinPicker'
+import { loadSkin, skins } from './skins'
 import './style.css'
 
-type Save = {
-  version:number; name:string; stars:number; unlocked:Decoration[]; items:Placed[]
-  rounds:number; games:Record<GameId,number>; week:string; weeklyRounds:number; sound:boolean
+type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | null
+const ArenaScene = lazy(() => import('./ArenaScene').then(m => ({ default: m.ArenaScene })))
+const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false }
+const initialSnapshot: SceneSnapshot = { score: 0, remaining: 120, standings: [] }
+function loadName() {
+  try { return localStorage.getItem('prism-run.name')?.slice(0, 20) || 'Runner' } catch { return 'Runner' }
 }
-type View = 'lobby'|'island'|'world'|'arcade'|'game'|'visit'
-const storageKey='pixelborough.save.v1'
-function loadSave():Save {
-  try { const raw=localStorage.getItem(storageKey); return (raw?normalizeState(JSON.parse(raw)):freshState()) as Save }
-  catch { return freshState() as Save }
-}
-function Logo() {
-  return <svg viewBox="0 0 42 46" className="brand-mark" aria-hidden="true">
-    <path d="M21 1 40 11 21 22 2 11z" fill="#c6f38c"/>
-    <path d="M2 11 21 22v22L2 33z" fill="#74c79b"/>
-    <path d="M21 22 40 11v22L21 44z" fill="#38a889"/>
-    <path d="m10 11 11-6 11 6-11 6z" fill="#e2ffb5"/>
-    <path d="m6 22 11 6v8L6 30z" fill="#58b28d"/>
+function PrismMark() {
+  return <svg className="prism-mark" viewBox="0 0 46 46" aria-hidden="true">
+    <path d="M23 2 43 13 23 25 3 13z" fill="#a8f4dc"/>
+    <path d="M3 13 23 25v19L3 32z" fill="#55cbbd"/>
+    <path d="M23 25 43 13v19L23 44z" fill="#f3a965"/>
+    <path d="m23 7 11 6-11 7-11-7z" fill="#e1fff0"/>
+    <path d="m7 19 11 7v7L7 26z" fill="#76dfce"/>
   </svg>
 }
-const nav = [
-  {id:'lobby' as const,label:'Lobby',Icon:House},
-  {id:'island' as const,label:'Meine Insel',Icon:Grid2X2},
-  {id:'world' as const,label:'Weltkarte',Icon:Map},
-  {id:'arcade' as const,label:'Arcade',Icon:Gamepad2},
-]
-const titles:Record<View,string>={lobby:'Lobby',island:'Meine Insel',world:'Weltkarte',arcade:'Arcade',game:'Spiel',visit:'Inselbesuch'}
-const gameIds:GameId[]=['color','dash','memory']
-const examples:{name:string; items:Placed[]; theme:string}[]=[
-  {name:'Waldwinkel',theme:'Wald & Blumen',items:[
-    {x:2,y:3,type:'house'},{x:1,y:5,type:'pine'},{x:2,y:6,type:'pine'},{x:3,y:7,type:'pine'},
-    {x:5,y:2,type:'pine'},{x:6,y:3,type:'pine'},{x:7,y:4,type:'pine'},{x:5,y:6,type:'flowers'},{x:6,y:6,type:'flowers'}]},
-  {name:'Sonnenbucht',theme:'Teiche & Laternen',items:[
-    {x:3,y:3,type:'house'},{x:1,y:5,type:'pond'},{x:2,y:6,type:'pond'},{x:6,y:5,type:'pond'},
-    {x:6,y:2,type:'lamp'},{x:7,y:4,type:'lamp'},{x:4,y:6,type:'flowers'},{x:5,y:7,type:'flowers'},{x:2,y:2,type:'rock'}]},
-  {name:'Felsenhöhe',theme:'Felsen & Kiefern',items:[
-    {x:4,y:3,type:'house'},{x:2,y:3,type:'rock'},{x:2,y:4,type:'rock'},{x:1,y:5,type:'pine'},
-    {x:3,y:6,type:'pine'},{x:5,y:6,type:'pine'},{x:7,y:3,type:'rock'},{x:7,y:5,type:'rock'}]},
-]
+function timeText(seconds: number) {
+  const n = Math.ceil(Math.max(0, seconds))
+  return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
+}
 function App() {
-  const [save,setSave]=useState<Save>(loadSave)
-  const [shared,setShared]=useState(()=>decodeIsland(window.location.hash) as {name:string;items:Placed[]}|null)
-  const [view,setView]=useState<View>(()=>decodeIsland(window.location.hash)?'visit':'lobby')
-  const [game,setGame]=useState<GameId>('color')
-  const [settings,setSettings]=useState(false)
-  const [draftName,setDraftName]=useState(save.name)
-  const [selected,setSelected]=useState<Decoration>('pine')
-  const [erase,setErase]=useState(false)
-  const [islandMode,setIslandMode]=useState<'explore'|'build'>('explore')
-  const [player,setPlayer]=useState({x:4,y:6})
-  const [path,setPath]=useState<{x:number;y:number}[]>([])
-  const [notice,setNotice]=useState('')
-  const [share,setShare]=useState('')
-  const [copied,setCopied]=useState(false)
-  const [storageFailed,setStorageFailed]=useState(false)
-  useEffect(()=>{
-    try {localStorage.setItem(storageKey,JSON.stringify(save));setStorageFailed(false)}
-    catch {setStorageFailed(true)}
-  },[save])
-  useEffect(()=>{
-    const change=()=>{
-      const island=decodeIsland(window.location.hash) as {name:string;items:Placed[]}|null
-      setShared(island);setView(island?'visit':'lobby')
-    }
-    window.addEventListener('hashchange',change)
-    return ()=>window.removeEventListener('hashchange',change)
-  },[])
-  useEffect(()=>{
-    if(!notice) return
-    const id=window.setTimeout(()=>setNotice(''),3200)
-    return ()=>window.clearTimeout(id)
-  },[notice])
-  useEffect(()=>{
-    if(!settings&&!share) return
-    const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setSettings(false);setShare('')}}
-    window.addEventListener('keydown',close)
-    return ()=>window.removeEventListener('keydown',close)
-  },[settings,share])
-  useEffect(()=>{
-    if(view!=='island'||islandMode!=='explore'||!path.length) return
-    const timer=window.setTimeout(()=>{setPlayer(path[0]);setPath(p=>p.slice(1))},140)
-    return ()=>window.clearTimeout(timer)
-  },[path,view,islandMode])
-  useEffect(()=>{
-    if(view!=='island'||islandMode!=='explore'||settings||share) return
-    const key=(e:KeyboardEvent)=>{
-      const directions:Record<string,[number,number]>={ArrowUp:[-1,-1],ArrowDown:[1,1],ArrowLeft:[-1,1],ArrowRight:[1,-1],w:[-1,-1],s:[1,1],a:[-1,1],d:[1,-1]}
-      const d=directions[e.key]
-      if(!d) return
-      e.preventDefault()
-      setPath(findPath(save.items,player,{x:player.x+d[0],y:player.y+d[1]}))
-    }
-    window.addEventListener('keydown',key)
-    return ()=>window.removeEventListener('keydown',key)
-  },[view,islandMode,settings,share,save.items,player])
-  function sound() {
-    if(!save.sound) return
-    try {
-      const ctx=new AudioContext(), oscillator=ctx.createOscillator(), gain=ctx.createGain()
-      oscillator.type='sine';oscillator.frequency.value=620
-      gain.gain.setValueAtTime(.035,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.09)
-      oscillator.connect(gain);gain.connect(ctx.destination);oscillator.start();oscillator.stop(ctx.currentTime+.1)
-      oscillator.onended=()=>{void ctx.close()}
-    } catch { /* Audio may be unavailable in some browsers. */ }
+  const [mode, setMode] = useState<Mode>('preview')
+  const [runId, setRunId] = useState(0)
+  const [modal, setModal] = useState<Modal>(null)
+  const [name, setName] = useState(loadName)
+  const [skin, setSkin] = useState(loadSkin)
+  const [draftName, setDraftName] = useState(name)
+  const [codeInput, setCodeInput] = useState('')
+  const [roomCode, setRoomCode] = useState('')
+  const [status, setStatus] = useState<RoomStatus>('idle')
+  const [roomMessage, setRoomMessage] = useState('')
+  const [remotes, setRemotes] = useState<RemotePlayer[]>([])
+  const [snapshot, setSnapshot] = useState(initialSnapshot)
+  const [records, setRecords] = useState<LeaderboardEntry[]>(loadLeaderboard)
+  const [touch, setTouch] = useState(emptyTouch)
+  const [copied, setCopied] = useState(false)
+  const [fullError, setFullError] = useState('')
+  const room = useRef<ArenaRoom | null>(null)
+  const nameRef = useRef(name); nameRef.current = name
+  const skinRef = useRef(skin); skinRef.current = skin
+  const modeRef = useRef(mode); modeRef.current = mode
+  const inRoom = status === 'hosting' || status === 'joined'
+  const activeSkin = skins.find(item => item.id === skin) || skins[0]
+  function begin() {
+    setSnapshot(initialSnapshot); setRunId(n => n + 1); setTouch(emptyTouch)
+    setModal(null); setMode('playing')
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
-  function navigate(next:View) {
-    sound();setView(next);setShare('');setNotice('')
-    if(window.location.hash) window.history.replaceState(null,'',window.location.pathname+window.location.search)
-    window.scrollTo({top:0,behavior:'instant'})
-  }
-  function openGame(id:GameId) {setGame(id);navigate('game')}
-  function tile(x:number,y:number) {
-    if(islandMode==='explore') {setPath(findPath(save.items,player,{x,y}));return}
-    if(erase) {
-      const item=occupied(save.items,x,y) as Placed|undefined
-      if(!item) {setNotice('Auf diesem Feld steht kein Objekt.');return}
-      setSave(s=>({...s,items:s.items.filter(i=>i.x!==item.x||i.y!==item.y)}));sound();return
-    }
-    if(!save.unlocked.includes(selected)) {setNotice('Schalte dieses Objekt zuerst frei.');return}
-    if(!canPlace(save.items,x,y,selected)) {setNotice('Hier ist kein Platz für dieses Objekt.');return}
-    setSave(s=>({...s,items:[...s.items,{x,y,type:selected}]}));sound()
-  }
-  function unlock(type:Decoration,cost:number) {
-    if(save.unlocked.includes(type)) {setSelected(type);setErase(false);setIslandMode('build');setPath([]);sound();return}
-    if(save.stars<cost) {setNotice('Spiele in der Arcade, um Sterne zu sammeln.');return}
-    setSave(s=>({...s,stars:s.stars-cost,unlocked:[...s.unlocked,type]}))
-    setSelected(type);setErase(false);setIslandMode('build');setPath([]);setNotice('Objekt freigeschaltet!');sound()
-  }
-  function changeIslandMode(mode:'explore'|'build') {
-    setIslandMode(mode);setPath([]);setErase(false)
-    if(mode==='explore' && occupied(save.items,player.x,player.y)) {
-      for(let y=0;y<10;y++) for(let x=0;x<10;x++) {
-        if(validTile(x,y)&&!occupied(save.items,x,y)) {setPlayer({x,y});return}
+  useEffect(() => {
+    const r = new ArenaRoom({
+      onPlayers: setRemotes,
+      onStatus: (s, message) => {
+        setStatus(s); setRoomMessage(message || '')
+        if (s === 'idle' || s === 'disconnected' || s === 'error') setRoomCode('')
+        if ((s === 'disconnected' || s === 'error') && modeRef.current === 'playing') {
+          setMode('preview'); setModal('rooms')
+        }
+      },
+      onCode: setRoomCode,
+      onStart: begin,
+    })
+    room.current = r
+    return () => { r.close(); room.current = null }
+  }, [])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (modal) setModal(null)
+        else if (mode === 'playing') setModal('pause')
       }
     }
+    const blur = () => setTouch(emptyTouch)
+    window.addEventListener('keydown', key); window.addEventListener('blur', blur)
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('blur', blur) }
+  }, [modal, mode])
+  function finish(score: number) {
+    setMode('finished'); setTouch(emptyTouch)
+    setRecords(recordScore(nameRef.current, score))
   }
-  function move(dx:number,dy:number) {
-    setPath(findPath(save.items,player,{x:player.x+dx,y:player.y+dy}))
+  function start() {
+    if (status === 'hosting') room.current?.startRound()
+    else if (status === 'joined') setModal('rooms')
+    else begin()
   }
-  function createShare() {
-    const url=new URL(window.location.href);url.hash='insel='+encodeIsland(save)
-    setShare(url.toString());setCopied(false)
+  async function hostRoom() {
+    setRoomMessage('')
+    try { await room.current?.host(nameRef.current, skinRef.current) }
+    catch (e) { setRoomMessage(e instanceof Error ? e.message : 'Raum konnte nicht erstellt werden.') }
   }
-  async function copyShare() {
-    try {await navigator.clipboard.writeText(share);setCopied(true)}
-    catch {setNotice('Markiere den Link und kopiere ihn selbst.')}
+  async function joinRoom() {
+    setRoomMessage('')
+    try { await room.current?.join(codeInput, nameRef.current, skinRef.current) }
+    catch (e) { setRoomMessage(e instanceof Error ? e.message : 'Raum nicht erreichbar.') }
   }
-  const active=view==='game'?'arcade':view==='visit'?'world':view
-  const weekly=Math.min(3,save.weeklyRounds)
-  const level=1+Math.floor(save.rounds/5)
-  function GameCards() {
-    return <div className="game-cards">{gameIds.map(id=>{
-      const info=gameInfo[id]
-      return <button className="game-card" key={id} onClick={()=>openGame(id)}>
-        <div className="card-art"><GameArt game={id}/></div>
-        <div className="card-content">
-          <div className="card-meta"><span className={'tag '+info.color}>{info.tag}</span><span className="duration"><Clock3 size={14}/>{info.length}</span></div>
-          <div className="card-title"><h3>{info.name}</h3><span className="card-arrow"><ArrowRight size={17}/></span></div>
-          <p>{info.description}</p>
-        </div>
+  function leaveRoom() {
+    room.current?.close(); setMode('preview'); setRunId(n => n + 1); setTouch(emptyTouch)
+    setRoomMessage(''); setCopied(false); setModal(null)
+  }
+  async function copyCode() {
+    try { await navigator.clipboard.writeText(roomCode); setCopied(true) }
+    catch { setRoomMessage('Markiere den Raumcode und kopiere ihn selbst.') }
+  }
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen()
+      else throw new Error()
+    } catch { setFullError('Vollbild ist in diesem Browser nicht verfügbar.'); window.setTimeout(() => setFullError(''), 3500) }
+  }
+  function control(label: string, icon: React.ReactNode, patch: Partial<typeof emptyTouch>, reset: Partial<typeof emptyTouch>) {
+    return <button aria-label={label} onPointerDown={e => {
+      e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setTouch(t => ({ ...t, ...patch }))
+    }} onPointerUp={() => setTouch(t => ({ ...t, ...reset }))} onPointerCancel={() => setTouch(t => ({ ...t, ...reset }))}
+      onLostPointerCapture={() => setTouch(t => ({ ...t, ...reset }))}>{icon}</button>
+  }
+  const modalTitle = modal === 'rooms' ? 'Mehrspieler' : modal === 'records' ? 'Bestenliste' : modal === 'controls' ? 'Steuerung' : modal === 'profile' ? 'Spielerprofil' : 'Runde pausieren'
+  return <div className="app">
+    <header className="header">
+      <button className="brand" onClick={() => { if (mode === 'playing') setModal('pause'); else { setMode('preview'); setModal(null) } }} aria-label="Prism Run Arena">
+        <PrismMark/><span><strong>PRISM RUN</strong><small>ARENA SERIES</small></span>
       </button>
-    })}</div>
-  }
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <button className="brand" onClick={()=>navigate('lobby')} aria-label="Pixelborough Lobby"><Logo/><span><strong>Pixelborough</strong><small>BROWSER WORLD</small></span></button>
-      <div className="side-label">SPIELWELT</div>
-      <nav className="side-nav" aria-label="Hauptnavigation">{nav.map(({id,label,Icon})=><button key={id} className={active===id?'active':''} onClick={()=>navigate(id)} aria-label={label} aria-current={active===id?'page':undefined}><Icon size={20} strokeWidth={2}/><span>{label}</span>{active===id&&<i/>}</button>)}</nav>
-      <div className="side-bottom">
-        <div className="level-card"><div className="level-icon"><Sparkles size={18}/></div><div><strong>Level {level}</strong><small>Inselentdecker</small></div>
-          <div className="level-track"><span style={{width:((save.rounds%5)/5*100)+'%'}}/></div><small>{save.rounds%5} / 5 Runden</small>
-        </div>
-        <button className="profile-button" onClick={()=>{setDraftName(save.name);setSettings(true)}}><span className="avatar"><UserRound size={20}/></span><span className="profile-name"><strong>{save.name}</strong><small>Lokales Profil</small></span><Settings2 size={18}/></button>
+      <nav className="nav" aria-label="Spielnavigation">
+        <button aria-label="Arena" title="Arena" className={!modal || modal === 'pause' ? 'current' : ''} onClick={() => setModal(mode === 'playing' ? 'pause' : null)}><Layers3 size={18}/><span>Arena</span></button>
+        <button aria-label="Skins" title="Skins" className={modal === 'skins' ? 'current' : ''} onClick={() => { if (!inRoom && mode !== 'playing') setModal('skins') }} disabled={inRoom || mode === 'playing'}><Palette size={18}/><span>Skins</span></button>
+        <button aria-label="Mehrspieler" title="Mehrspieler" className={modal === 'rooms' ? 'current' : ''} onClick={() => setModal('rooms')}><UsersRound size={18}/><span>Mehrspieler</span></button>
+        <button aria-label="Rekorde" title="Rekorde" className={modal === 'records' ? 'current' : ''} onClick={() => setModal('records')}><Trophy size={18}/><span>Rekorde</span></button>
+      </nav>
+      <div className="header-actions">
+        <button className="icon-button fullscreen" onClick={() => void fullscreen()} aria-label="Vollbild"><Expand size={19}/></button>
+        <button className="profile" aria-label="Spielerprofil" onClick={() => { setDraftName(name); setModal('profile') }}><span>{name.charAt(0).toUpperCase()}</span><strong>{name}</strong></button>
       </div>
-    </aside>
-    <div className="main-shell">
-      <header className="topbar">
-        <div className="breadcrumbs"><span>Spielwelt</span><ChevronRight size={15}/><strong>{titles[view]}</strong></div>
-        <div className="top-actions"><span className="star-count"><Star size={17} fill="currentColor"/>{save.stars}<span className="star-label"> Sterne</span></span>
-          <button className="top-settings" aria-label="Einstellungen öffnen" onClick={()=>{setDraftName(save.name);setSettings(true)}}><Settings2 size={19}/></button>
+    </header>
+    <main className={'stage ' + mode}>
+      <Suspense fallback={<div className="scene-loading">3D-Arena wird geladen …</div>}>
+        <ArenaScene mode={mode} runId={runId} multiplayer={inRoom} remotes={remotes} touch={touch} skin={skin}
+          paused={!!modal && !inRoom} onSnapshot={setSnapshot} onPosition={p => room.current?.update(p)} onFinish={finish}/>
+      </Suspense>
+      {mode === 'preview' && <>
+        <div className="cover-shade"/>
+        <div className="cover">
+          <div className="eyebrow"><span className="pulse"/> ARENA 01 <i/> PRISM PLAZA</div>
+          <h1>Prism <em>Run</em></h1>
+          <p>Spring durch die 3D-Arena, sammle Prismen und knacke deinen Rekord.</p>
+          <div className="cover-actions">
+            <button className="start-button" onClick={start}><Play size={19} fill="currentColor"/>{status === 'joined' ? 'Auf Start warten' : 'Runde starten'}<ArrowRight size={19}/></button>
+            <button className="guide-button" onClick={() => setModal('controls')}><Keyboard size={18}/> Steuerung</button>
+          </div>
+          <div className="cover-stats"><span><Clock3 size={16}/> {ROUND_SECONDS} Sek.</span><b/><span><Gamepad2 size={16}/> {inRoom ? 'Mehrspieler' : '3 Bots'}</span><b/><span><Sparkles size={16}/> {ORB_SPAWNS.length} Prismen</span></div>
+          <button className="lobby-skin" onClick={() => setModal('skins')} disabled={inRoom}
+            style={{ '--portrait-accent': activeSkin.accent, '--portrait-main': activeSkin.primary } as React.CSSProperties}>
+            <span className="lobby-portrait"><img src={import.meta.env.BASE_URL + 'portraits/' + skin + '.png'} alt=""/></span>
+            <span className="lobby-skin-info"><small>AUSGEWÄHLTER SKIN</small><strong>{activeSkin.name}</strong></span>
+            <ChevronRight size={17}/>
+          </button>
         </div>
-      </header>
-      <main className="main-content">
-        {storageFailed&&<div className="warning">Der Browser erlaubt keine lokale Speicherung. Dein Fortschritt bleibt nur für diese Sitzung erhalten.</div>}
-        {view==='lobby'&&<>
-          <section className="hero">
-            <div className="hero-pattern"/>
-            <div className="hero-copy">
-              <div className="hero-badge"><span/> STARTER-LOBBY</div>
-              <h1>Deine kleine<br/>Pixelwelt.</h1>
-              <p>Baue deine Insel, spiele Arcade-Games und entdecke die Welt von Pixelborough.</p>
-              <div className="hero-actions"><button className="hero-primary" onClick={()=>navigate('island')}>Meine Insel <ArrowRight size={19}/></button>
-                <button className="hero-secondary" onClick={()=>navigate('arcade')}><Gamepad2 size={18}/> Zur Arcade</button></div>
-            </div>
-            <div className="hero-scene"><Island/><div className="scene-label"><Compass size={14}/> Startinsel</div></div>
-          </section>
-          <section className="arcade-section">
-            <div className="section-heading"><div className="heading-group"><span className="section-icon violet-icon"><Gamepad2 size={23}/></span><div><h2>Arcade</h2><p>Kurze Spiele, große Sternenbeute.</p></div></div>
-              <button className="text-button all-games" onClick={()=>navigate('arcade')}>Alle Spiele <ArrowRight size={17}/></button></div>
-            <GameCards/>
-          </section>
-          <section className="quest">
-            <div className="quest-icon"><Trophy size={23}/></div>
-            <div className="quest-copy"><div className="quest-kicker">WOCHENAUFGABE</div><h3>Arcade-Ausflug</h3><p>Spiele 3 Runden und erhalte 10 Bonussterne.</p></div>
-            <div className="quest-progress"><span>{weekly} / 3 Runden</span><div><i style={{width:weekly/3*100+'%'}}/></div></div>
-            <button className="quest-button" onClick={()=>navigate('arcade')}>{weekly===3?'Erledigt':'Spielen'} {weekly===3?<Check size={16}/>:<ArrowRight size={16}/>}</button>
-          </section>
+        <div className="stage-badge"><span/> {inRoom ? 'RAUM AKTIV' : 'TRAINING'}</div>
+        <div className="map-label"><span>01</span> PRISM PLAZA</div>
+      </>}
+      {mode === 'playing' && <>
+        <div className="hud-score"><span><Sparkles size={17}/> PRISMEN</span><strong>{snapshot.score}</strong></div>
+        <div className="hud-time"><Clock3 size={18}/>{timeText(snapshot.remaining)}</div>
+        <div className="hud-rank"><div><Trophy size={15}/> RANG</div>
+          {snapshot.standings.slice(0, 4).map((s, i) => <p key={i} className={s.name === 'Du' ? 'you' : ''}><span>{i + 1}</span><b>{s.name}</b><strong>{s.score}</strong></p>)}
+        </div>
+        <div className="reticle" aria-hidden="true"/>
+        <button className="pause-button" onClick={() => setModal('pause')}>Ⅱ <span>Pause</span></button>
+        <div className="touch-controls">
+          <div className="touch-pad">
+            {control('Vorwärts', <ArrowUp/>, { forward: 1 }, { forward: 0 })}
+            {control('Links', <ArrowLeft/>, { strafe: -1 }, { strafe: 0 })}
+            {control('Rückwärts', <ArrowDown/>, { forward: -1 }, { forward: 0 })}
+            {control('Rechts', <ArrowRight/>, { strafe: 1 }, { strafe: 0 })}
+          </div>
+          <div className="touch-actions">
+            {control('Sprinten', <span>SPRINT</span>, { sprint: true }, { sprint: false })}
+            {control('Springen', <span>SPRUNG</span>, { jump: true }, { jump: false })}
+          </div>
+        </div>
+      </>}
+      {mode === 'finished' && <div className="finish-overlay">
+        <div className="finish-card"><div className="eyebrow"><Trophy size={15}/> RUNDE BEENDET</div>
+          <h2>Dein Ergebnis</h2><div className="result-score"><Sparkles size={24}/>{snapshot.score} <small>Prismen</small></div>
+          <div className="result-list">{snapshot.standings.slice(0, 4).map((s, i) => <div key={i}><span>{i + 1}.</span><b>{s.name}</b><strong>{s.score}</strong></div>)}</div>
+          <button className="start-button" onClick={start}><RotateCcw size={18}/> Noch eine Runde</button>
+          <button className="subtle-button" onClick={() => setMode('preview')}>Zur Lobby</button>
+        </div>
+      </div>}
+    </main>
+    <footer className="footer">
+      <div className="footer-controls"><Keyboard size={18}/><strong>Steuerung</strong><span className="foot-divider"/>
+        <span className="key-set"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Laufen</span>
+        <span className="key-set"><kbd>Space</kbd></span><span>Springen</span>
+        <span className="key-set"><kbd>Shift</kbd></span><span>Sprinten</span>
+        <span className="key-set camera-key"><kbd>Q</kbd><kbd>E</kbd></span><span className="camera-key">Drehen</span>
+      </div>
+      <button onClick={() => setModal('controls')}>Hilfe <ChevronRight size={15}/></button>
+    </footer>
+    {fullError && <div className="toast" role="status">{fullError}</div>}
+    {modal === 'skins' && <SkinPicker selected={skin} onSelect={setSkin} onClose={() => setModal(null)}/>}
+    {modal && modal !== 'skins' && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null) }}>
+      <section className="dialog" role="dialog" aria-modal="true" aria-label={modalTitle}>
+        <button className="close" onClick={() => setModal(null)} aria-label="Schließen"><X size={20}/></button>
+        <div className="dialog-kicker"><span/> PRISM RUN</div><h2>{modalTitle}</h2>
+        {modal === 'controls' && <>
+          <p>Sammle möglichst viele Prismen in zwei Minuten. Die Prismen erscheinen nach kurzer Zeit erneut.</p>
+          <div className="help-list">
+            <div><b>Bewegen</b><span>W A S D / Pfeiltasten</span></div>
+            <div><b>Springen</b><span>Leertaste</span></div>
+            <div><b>Sprinten</b><span>Umschalt gedrückt halten</span></div>
+            <div><b>Kamera drehen</b><span>Q / E oder ziehen</span></div>
+            <div><b>Pause</b><span>Esc</span></div>
+          </div>
+          <p className="small-note">Auf Touch-Geräten erscheinen Bewegungstasten und eine Sprungtaste während der Runde.</p>
+          <button className="dialog-primary" onClick={() => setModal(null)}>Verstanden <Check size={17}/></button>
         </>}
-        {view==='arcade'&&<section className="page-section"><div className="page-heading"><div className="eyebrow"><Gamepad2 size={16}/> SPIELWELT</div><h1>Arcade</h1><p>Wähle ein Minispiel und sammle Sterne für deine Insel.</p></div><GameCards/></section>}
-        {view==='game'&&<GameScreen key={game} game={game} onBack={()=>navigate('arcade')} onFinish={reward=>{
-          const bonus=save.weeklyRounds===2?10:0
-          setSave(s=>finishRound(s,game,reward));setNotice('Runde beendet · +'+(reward+bonus)+' Sterne');sound()
-        }}/>}
-        {view==='island'&&<section className="page-section">
-          <div className="page-heading split"><div><div className="eyebrow"><WandSparkles size={16}/> INSEL</div><h1>Meine Insel</h1><p>{islandMode==='explore'?'Erkunde deine Insel oder gestalte sie im Bau-Modus.':'Wähle ein Objekt und tippe auf ein freies Feld.'}</p></div><button className="outline-button" onClick={createShare}><Copy size={17}/> Insel teilen</button></div>
-          <div className="mode-switch"><button className={islandMode==='explore'?'selected':''} onClick={()=>changeIslandMode('explore')}><Compass size={17}/> Erkunden</button><button className={islandMode==='build'?'selected':''} onClick={()=>changeIslandMode('build')}><Pickaxe size={17}/> Bauen</button></div>
-          <div className="editor-layout"><div><div className="editor-canvas"><Island items={save.items} grid={islandMode==='build'} onTile={tile} player={islandMode==='explore'?player:undefined}/><div className="canvas-hint"><MousePointer2 size={15}/> {islandMode==='explore'?'Zum Laufen tippen':'Feld auswählen'}</div></div>
-            {islandMode==='explore'&&<div className="move-controls"><span>Pfeiltasten oder antippen</span><div><button aria-label="Nach links" onClick={()=>move(-1,1)}><ArrowLeft size={17}/></button><button aria-label="Nach oben" onClick={()=>move(-1,-1)}><ArrowUp size={17}/></button><button aria-label="Nach unten" onClick={()=>move(1,1)}><ArrowDown size={17}/></button><button aria-label="Nach rechts" onClick={()=>move(1,-1)}><ArrowRight size={17}/></button></div></div>}</div>
-            {islandMode==='explore'?<div className="inventory panel"><h2><Compass size={19}/> Inselbesuch</h2><p className="muted">Laufe über freie Felder und entdecke deine Startinsel.</p><button className="primary explore-build" onClick={()=>changeIslandMode('build')}><Pickaxe size={16}/> Insel bauen</button></div>:<div className="inventory panel"><h2><Pickaxe size={19}/> Baukatalog</h2>
-              <div className="inventory-list">{decorations.map(d=><button key={d.type} className={'inventory-item '+(!erase&&selected===d.type?'selected':'')} onClick={()=>unlock(d.type,d.cost)}>
-                <span className="item-swatch">{({pine:'♠',flowers:'✿',house:'⌂',lamp:'✦',rock:'◆',pond:'≈'})[d.type]}</span>
-                <span><strong>{d.name}</strong><small>{save.unlocked.includes(d.type)?'Verfügbar':d.cost+' Sterne'}</small></span>
-                {!save.unlocked.includes(d.type)&&<Star size={15}/>}
-              </button>)}</div>
-              <button className={'outline-button erase '+(erase?'selected':'')} onClick={()=>setErase(!erase)}><Trash2 size={16}/> {erase?'Löschen aktiv':'Objekt entfernen'}</button>
-            </div>}</div>
-        </section>}
-        {view==='world'&&<section className="page-section"><div className="page-heading"><div className="eyebrow"><Map size={16}/> ENTDECKEN</div><h1>Weltkarte</h1><p>Besuche Beispielinseln und hole dir Ideen für deine Welt.</p></div>
-          <div className="world-cards">{examples.map((ex,i)=><div className="world-card" key={ex.name}><div className={'world-art world-'+i}><Island items={ex.items}/></div><div className="card-content"><span className="tag green">{ex.theme}</span><h3>{ex.name}</h3><button className="text-button" onClick={()=>{setShared(ex);navigate('visit')}}>Insel besuchen <ArrowRight size={16}/></button></div></div>)}</div>
-        </section>}
-        {view==='visit'&&shared&&<section className="page-section"><button className="text-button back" onClick={()=>navigate('world')}><ArrowLeft size={17}/> Zur Weltkarte</button>
-          <div className="page-heading"><div className="eyebrow"><Compass size={16}/> INSELBESUCH</div><h1>{shared.name}</h1><p>Eine Momentaufnahme dieser Insel.</p></div>
-          <div className="visit-canvas"><Island items={shared.items}/></div>
-        </section>}
-      </main>
-    </div>
-    {notice&&<div className="toast" role="status">{notice}</div>}
-    {(settings||share)&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget){setSettings(false);setShare('')}}}>
-      <div className="modal panel" role="dialog" aria-modal="true" aria-label={settings?'Einstellungen':'Insel teilen'}>
-        {settings?<><div className="eyebrow"><Settings2 size={16}/> PROFIL</div><h2>Einstellungen</h2>
-          <label className="field-label">Spielername<input value={draftName} maxLength={20} onChange={e=>setDraftName(e.target.value)}/></label>
-          <button className="setting-row" onClick={()=>setSave(s=>({...s,sound:!s.sound}))}>{save.sound?<Volume2 size={18}/>:<VolumeX size={18}/>} Sound <strong>{save.sound?'An':'Aus'}</strong></button>
-          <div className="modal-actions"><button className="outline-button" onClick={()=>setSettings(false)}>Schließen</button><button className="primary" onClick={()=>{setSave(s=>({...s,name:draftName.trim().slice(0,20)||'Gastspieler'}));setSettings(false)}}>Speichern</button></div>
-        </>:<><div className="eyebrow"><Copy size={16}/> INSEL-LINK</div><h2>Insel teilen</h2><p className="muted">Der Link enthält eine Momentaufnahme deiner Insel.</p>
-          <input className="share-input" readOnly value={share} onFocus={e=>e.currentTarget.select()} aria-label="Insel-Link"/>
-          <div className="modal-actions"><button className="outline-button" onClick={()=>setShare('')}>Schließen</button><button className="primary" onClick={()=>void copyShare()}>{copied?<Check size={17}/>:<Copy size={17}/>} {copied?'Kopiert':'Link kopieren'}</button></div></>}
-      </div>
+        {modal === 'rooms' && <>
+          <p>Erstelle einen Raum für bis zu acht Spieler oder tritt mit einem Raumcode bei.</p>
+          {inRoom ? <>
+            <div className="room-box"><small>RAUMCODE</small><strong>{roomCode || codeInput.toUpperCase()}</strong>
+              {status === 'hosting' && <button className="icon-button" onClick={() => void copyCode()} aria-label="Code kopieren">{copied ? <Check size={18}/> : <Copy size={18}/>}</button>}</div>
+            <div className="room-people"><UsersRound size={17}/> {remotes.length + 1} / 8 Spieler · {status === 'hosting' ? 'Du bist Host' : 'Verbunden'}</div>
+            {status === 'hosting' && <button className="dialog-primary" onClick={() => room.current?.startRound()}><Play size={17}/> Runde für alle starten</button>}
+            {status === 'joined' && <p className="small-note">Der Host startet die nächste Runde.</p>}
+            <button className="subtle-button" onClick={leaveRoom}><LogOut size={16}/> Raum verlassen</button>
+          </> : <>
+            <button className="dialog-primary" disabled={status === 'connecting'} onClick={() => void hostRoom()}><UsersRound size={17}/> Raum erstellen</button>
+            <div className="or">oder</div>
+            <label className="input-label">Raumcode<input value={codeInput} maxLength={8} placeholder="8 Zeichen" onChange={e => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))}/></label>
+            <button className="dialog-secondary" disabled={status === 'connecting' || codeInput.length !== 8} onClick={() => void joinRoom()}>Beitreten <ArrowRight size={17}/></button>
+          </>}
+          {status === 'connecting' && <p className="small-note">Verbindung wird hergestellt …</p>}
+          {roomMessage && <p className="error-note" role="status">{roomMessage}</p>}
+          <p className="small-note">Der Raumdienst benötigt eine Internetverbindung. Der Host muss verbunden bleiben.</p>
+        </>}
+        {modal === 'records' && <>
+          <p>Deine besten Ergebnisse auf diesem Gerät.</p>
+          {records.length ? <div className="result-list">{records.map((r, i) => <div key={i}><span>{i + 1}.</span><b>{r.name}</b><strong>{r.score}</strong></div>)}</div> :
+            <div className="empty-records"><Trophy size={28}/><strong>Noch keine Rekorde</strong><span>Spiele eine Runde, um deinen ersten Eintrag zu sammeln.</span></div>}
+          <button className="dialog-primary" onClick={() => setModal(null)}>Zurück zur Arena <ArrowRight size={17}/></button>
+        </>}
+        {modal === 'profile' && <>
+          <p>Dein Name wird auf diesem Gerät gespeichert und in Räumen angezeigt.</p>
+          <label className="input-label">Spielername<input value={draftName} maxLength={20} onChange={e => setDraftName(e.target.value)}/></label>
+          <button className="dialog-primary" disabled={inRoom} onClick={() => {
+            const n = draftName.trim() || 'Runner'; setName(n)
+            try { localStorage.setItem('prism-run.name', n) } catch { /* Storage may be unavailable. */ }
+            setModal(null)
+          }}>Speichern <Check size={17}/></button>
+          {inRoom && <p className="small-note">Verlasse zuerst den Raum, um deinen Namen zu ändern.</p>}
+        </>}
+        {modal === 'pause' && <>
+          <p>{inRoom ? 'Die Mehrspielerrunde läuft weiter, während dieses Fenster geöffnet ist.' : 'Deine Trainingsrunde ist angehalten.'}</p>
+          <button className="dialog-primary" onClick={() => setModal(null)}><Play size={17}/> Weiterspielen</button>
+          <button className="dialog-secondary" onClick={() => {
+            if (inRoom) leaveRoom()
+            else { setMode('preview'); setRunId(n => n + 1); setModal(null) }
+          }}>Zur Lobby <ArrowRight size={17}/></button>
+        </>}
+      </section>
     </div>}
   </div>
 }
-const root=import.meta.hot?.data.root ?? createRoot(document.getElementById('root')!)
-if(import.meta.hot) import.meta.hot.data.root=root
-root.render(<App/>)
+createRoot(document.getElementById('root')!).render(<App/>)
