@@ -1,20 +1,24 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronRight, Clock3, Copy, Download, Expand, Gamepad2, Keyboard, Layers3, LogOut, Palette, Play, RotateCcw, Sparkles, Ticket, Trophy, UsersRound, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, Clock3, Copy, Crosshair, Download, Expand, Gamepad2, Keyboard, Layers3, LogOut, Palette, Play, RotateCcw, Sparkles, Ticket, Trophy, UserRound, UsersRound, X } from 'lucide-react'
 import type { Mode, SceneSnapshot } from './ArenaScene'
 import { ArenaRoom, loadLeaderboard, recordScore, type LeaderboardEntry, type RemotePlayer, type RoomStatus } from './multiplayer'
-import { ORB_SPAWNS, ROUND_SECONDS, RALLY_ROUTE, RALLY_SECONDS, type GameMode } from './simulation'
+import { ORB_SPAWNS, ROUND_SECONDS, RALLY_SECONDS, routeForMap, type GameMode, type MapId } from './simulation'
 import { SkinPicker } from './SkinPicker'
 import { SeasonPass } from './SeasonPass'
 import { LobbyMusic } from './LobbyMusic'
+import { AccountPanel } from './AccountPanel'
+import { CampaignPanel } from './CampaignPanel'
+import { loadCampaignProgress, saveCampaignResult, type CampaignMission } from './campaign'
+import { finishOnlineRound, startOnlineRound } from './cloud'
 import { canClaim, equippedReward, loadSeason, rewards, saveSeason, type SeasonProfile } from './season'
 import { addProgress, loadProgress, loadSkin, skins } from './skins'
 import { getPlayerValue, setPlayerValue } from './storage'
 import './style.css'
 
-type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | 'updates' | 'season' | null
+type Modal = 'rooms' | 'records' | 'controls' | 'profile' | 'pause' | 'skins' | 'updates' | 'season' | 'account' | 'campaign' | null
 const ArenaScene = lazy(() => import('./ArenaScene').then(m => ({ default: m.ArenaScene })))
-const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false, crouch: false, tag: false }
+const emptyTouch = { forward: 0, strafe: 0, jump: false, turn: 0, sprint: false, crouch: false, tag: false, fire: false }
 const initialSnapshot: SceneSnapshot = { score: 0, remaining: 120, standings: [] }
 function loadName() {
   return getPlayerValue('prism-run.name')?.slice(0, 20) || 'Runner'
@@ -40,12 +44,16 @@ function captureMouse() {
 function App() {
   const [mode, setMode] = useState<Mode>('preview')
   const [gameMode, setGameMode] = useState<GameMode>('collect')
+  const [mapId, setMapId] = useState<MapId>(() => getPlayerValue('prism-run.map') === 'sky-gardens' ? 'sky-gardens' : 'emerald-bay')
   const [runId, setRunId] = useState(0)
   const [initialUpdate] = useState(() => window.prismDesktop?.getUpdateState() || null)
   const [modal, setModal] = useState<Modal>(initialUpdate?.unseen ? 'updates' : null)
   const [name, setName] = useState(loadName)
   const [skin, setSkin] = useState(loadSkin)
   const [progress, setProgress] = useState(loadProgress)
+  const [campaign, setCampaign] = useState(loadCampaignProgress)
+  const [activeCampaign, setActiveCampaign] = useState<CampaignMission | null>(null)
+  const [campaignWon, setCampaignWon] = useState(false)
   const [season, setSeason] = useState(loadSeason)
   function changeSeason(next: SeasonProfile) {
     const merged = { ...next, skin: loadSeason().skin }
@@ -72,10 +80,13 @@ function App() {
   const [checking, setChecking] = useState(false)
   const [download, setDownload] = useState<DownloadProgress | null>(null)
   const room = useRef<ArenaRoom | null>(null)
+  const onlineRound = useRef<string | null>(null)
+  const roundToken = useRef(0)
   const nameRef = useRef(name); nameRef.current = name
   const skinRef = useRef(skin); skinRef.current = skin
   const modeRef = useRef(mode); modeRef.current = mode
   const gameModeRef = useRef(gameMode); gameModeRef.current = gameMode
+  const mapIdRef = useRef(mapId); mapIdRef.current = mapId
   useEffect(() => {
     if (!tagNotice) return
     const timer = window.setTimeout(() => setTagNotice(''), 2400)
@@ -114,12 +125,18 @@ function App() {
       void window.prismDesktop.markUpdatesSeen().catch(() => {})
     }
   }, [modal, update?.unseen])
-  function begin(roundMode: GameMode = gameModeRef.current) {
+  function begin(roundMode: GameMode = gameModeRef.current, roundMap: MapId = mapIdRef.current, mission: CampaignMission | null = null) {
+    const token = ++roundToken.current
+    onlineRound.current = null
+    void startOnlineRound().then(id => { if (token === roundToken.current) onlineRound.current = id }).catch(() => {})
     finishedRun.current = false
     setUnlocks([])
     setTagNotice('')
     setPowerupNotice('')
     setGameMode(roundMode)
+    setMapId(roundMap)
+    setActiveCampaign(mission)
+    setCampaignWon(false)
     setSnapshot(initialSnapshot); setRunId(n => n + 1); setTouch(emptyTouch)
     setModal(null); setMode('playing')
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -136,7 +153,7 @@ function App() {
         }
       },
       onCode: setRoomCode,
-      onStart: roundMode => begin(roundMode),
+      onStart: (roundMode, roundMap) => begin(roundMode, roundMap),
       onTagged: () => { if (modeRef.current === 'playing') setTaggedAt(n => n + 1) },
       onTagNotice: setTagNotice,
     })
@@ -157,23 +174,36 @@ function App() {
   useEffect(() => {
     if ((modal || mode !== 'playing') && document.pointerLockElement) document.exitPointerLock()
   }, [modal, mode])
-  function finish(score: number) {
+  function finish(score: number, kills?: number, rallyIndex?: number) {
     if (finishedRun.current) return
     finishedRun.current = true
     setMode('finished'); setTouch(emptyTouch)
-    setRecords(recordScore(nameRef.current, score))
+    const earnedScore = gameMode === 'shooter' ? kills ?? snapshot.kills ?? 0 : score
+    setSnapshot(current => ({ ...current, score, kills: kills ?? current.kills, rallyIndex: rallyIndex ?? current.rallyIndex }))
+    setRecords(recordScore(nameRef.current, earnedScore))
     const before = loadProgress()
-    const total = addProgress(score)
+    const total = addProgress(earnedScore)
     setProgress(total)
     const profile = loadSeason()
     setUnlocks(rewards.filter(r => !canClaim(r.id, before, profile) && canClaim(r.id, total, profile)).map(r => r.name))
+    if (activeCampaign) {
+      const campaignScore = gameMode === 'rally' ? rallyIndex ?? snapshot.rallyIndex ?? 0 : earnedScore
+      const won = campaignScore >= activeCampaign.goal
+      setCampaignWon(won)
+      setCampaign(saveCampaignResult(activeCampaign, campaignScore, won))
+    }
+    const roundId = onlineRound.current
+    onlineRound.current = null
+    if (roundId) void finishOnlineRound(roundId, earnedScore).catch(() => {})
   }
   function start() {
-    if (status === 'hosting') room.current?.startRound(gameMode)
+    if (status === 'hosting' && gameMode === 'shooter') setRoomMessage('Der Shooter ist vorerst ein Solomodus. Wähle Prismensuche oder Himmels-Rallye für diesen Raum.')
+    else if (status === 'hosting') room.current?.startRound(gameMode, mapId)
     else if (status === 'joined') setModal('rooms')
-    else begin()
+    else begin(gameModeRef.current, mapIdRef.current, activeCampaign)
   }
   async function hostRoom() {
+    if (gameModeRef.current === 'shooter') { setRoomMessage('Der Shooter ist vorerst ein Solomodus. Wähle Prismensuche oder Himmels-Rallye für den Raum.'); return }
     setRoomMessage('')
     try { await room.current?.host(nameRef.current, skinRef.current) }
     catch (e) { setRoomMessage(e instanceof Error ? e.message : 'Raum konnte nicht erstellt werden.') }
@@ -205,7 +235,7 @@ function App() {
     }} onPointerUp={() => setTouch(t => ({ ...t, ...reset }))} onPointerCancel={() => setTouch(t => ({ ...t, ...reset }))}
       onLostPointerCapture={() => setTouch(t => ({ ...t, ...reset }))}>{icon}</button>
   }
-  const modalTitle = modal === 'rooms' ? 'Mehrspieler' : modal === 'records' ? 'Bestenliste' : modal === 'controls' ? 'Steuerung' : modal === 'profile' ? 'Spielerprofil' : modal === 'updates' ? 'Spiel-Updates' : 'Runde pausieren'
+  const modalTitle = modal === 'rooms' ? 'Mehrspieler' : modal === 'records' ? 'Bestenliste' : modal === 'controls' ? 'Steuerung' : modal === 'profile' ? 'Spielerprofil' : modal === 'updates' ? 'Spiel-Updates' : modal === 'campaign' ? 'Kampagne' : 'Runde pausieren'
   return <div className="app">
     <header className="header">
       <button className="brand" onClick={() => { if (mode === 'playing') setModal('pause'); else { setMode('preview'); setModal(null) } }} aria-label="Prism Run Arena">
@@ -216,6 +246,7 @@ function App() {
         <button aria-label="Skins" title="Skins" className={modal === 'skins' ? 'current' : ''} onClick={() => { if (!inRoom && mode !== 'playing') setModal('skins') }} disabled={inRoom || mode === 'playing'}><Palette size={18}/><span>Skins</span></button>
         <button aria-label="Season Pass" title="Season Pass" className={modal === 'season' ? 'current' : ''} onClick={() => setModal('season')} disabled={mode === 'playing'}><Ticket size={18}/><span>Season</span></button>
         <button aria-label="Mehrspieler" title="Mehrspieler" className={modal === 'rooms' ? 'current' : ''} onClick={() => setModal('rooms')}><UsersRound size={18}/><span>Mehrspieler</span></button>
+        <button aria-label="Account und Clans" title="Account und Clans" className={modal === 'account' ? 'current' : ''} onClick={() => setModal('account')}><UserRound size={18}/><span>Account</span></button>
         <button aria-label="Rekorde" title="Rekorde" className={modal === 'records' ? 'current' : ''} onClick={() => setModal('records')}><Trophy size={18}/><span>Rekorde</span></button>
       </nav>
       <div className="header-actions">
@@ -227,7 +258,8 @@ function App() {
     </header>
     <main className={'stage ' + mode}>
       <Suspense fallback={<div className="scene-loading">3D-Arena wird geladen …</div>}>
-        <ArenaScene mode={mode} runId={runId} multiplayer={inRoom} remotes={remotes} touch={touch} skin={skin} gameMode={gameMode}
+        <ArenaScene key={mapId} mode={mode} runId={runId} multiplayer={inRoom} remotes={remotes} touch={touch} skin={skin} gameMode={gameMode} mapId={mapId}
+          missionGoal={activeCampaign?.goal}
           trailColor={equippedReward(season.trail, 'trail')?.color}
           taggedAt={taggedAt} onTag={id => room.current?.sendTag(id)} onTagNotice={setTagNotice}
           onPowerupNotice={setPowerupNotice}
@@ -238,18 +270,25 @@ function App() {
         <div className="cover-shade"/>
         <div className="cover">
           {update?.release && <button className="update-banner" onClick={() => setModal('updates')}><Download size={15}/> Update {update.release.version} verfügbar <ChevronRight size={15}/></button>}
-          <div className="eyebrow"><span className="pulse"/> LUMEN COAST <i/> SKY GARDENS</div>
+          <div className="eyebrow"><span className="pulse"/> {mapId === 'emerald-bay' ? 'EMERALD BAY' : 'LUMEN COAST'} <i/> {mapId === 'emerald-bay' ? 'STADT-ERKUNDUNG' : 'SKY GARDENS'}</div>
           <h1>Prism <em>Run</em></h1>
-          <p>{gameMode === 'rally' ? 'Rase durch acht leuchtende Tore. Der Parcours wartet.' : 'Sammle Prismen, schnapp dir Power-ups und teste die neue Skyline.'}</p>
+          <p>{gameMode === 'rally' ? 'Rase durch die leuchtenden Tore. Der Parcours wartet.' : gameMode === 'shooter' ? 'Wechsle deine Blaster, lade nach und hole 15 Bot-Treffer.' : 'Sammle Prismen, schnapp dir Power-ups und teste die neue Skyline.'}</p>
           <div className="cover-actions">
             <button className="start-button" onClick={start}><Play size={19} fill="currentColor"/>{status === 'joined' ? 'Auf Start warten' : 'Runde starten'}<ArrowRight size={19}/></button>
+            <button className="guide-button campaign-open" onClick={() => setModal('campaign')}><BookOpen size={18}/> Kampagne</button>
             <button className="guide-button" onClick={() => setModal('controls')}><Keyboard size={18}/> Steuerung</button>
           </div>
+          {activeCampaign && <div className="active-campaign"><BookOpen size={15}/><span>Kapitel {activeCampaign.chapter}: {activeCampaign.title}<small>{campaignWon ? 'Abgeschlossen · nächstes Kapitel freigeschaltet' : 'Ziel: ' + activeCampaign.goalLabel}</small></span><button onClick={() => setModal('campaign')}>Ändern</button></div>}
           <div className="mode-selector" aria-label="Spielmodus">
-            <button className={gameMode === 'collect' ? 'selected' : ''} disabled={inRoom} onClick={() => setGameMode('collect')}><Sparkles size={16}/><span><b>Prismensuche</b><small>2 Minuten · Prismen sammeln</small></span></button>
-            <button className={gameMode === 'rally' ? 'selected' : ''} disabled={inRoom} onClick={() => setGameMode('rally')}><Gamepad2 size={16}/><span><b>Himmels-Rallye</b><small>8 Tore · Zeitrennen</small></span></button>
+            <button className={gameMode === 'collect' ? 'selected' : ''} disabled={inRoom} onClick={() => { setActiveCampaign(null); setGameMode('collect') }}><Sparkles size={16}/><span><b>Prismensuche</b><small>2 Minuten · Prismen sammeln</small></span></button>
+            <button className={gameMode === 'rally' ? 'selected' : ''} disabled={inRoom} onClick={() => { setActiveCampaign(null); setGameMode('rally') }}><Gamepad2 size={16}/><span><b>Himmels-Rallye</b><small>{routeForMap(mapId).length} Tore · Zeitrennen</small></span></button>
+            <button className={gameMode === 'shooter' ? 'selected' : ''} disabled={inRoom} onClick={() => { setActiveCampaign(null); setGameMode('shooter') }}><Crosshair size={16}/><span><b>Prism-Blaster</b><small>3 Waffen · 15 Abschüsse · solo</small></span></button>
           </div>
-          <div className="cover-stats"><span><Clock3 size={16}/> {gameMode === 'rally' ? RALLY_SECONDS : ROUND_SECONDS} Sek.</span><b/><span><Gamepad2 size={16}/> {inRoom ? 'Mehrspieler' : '3 Bots'}</span><b/><span><Sparkles size={16}/> {gameMode === 'rally' ? RALLY_ROUTE.length + ' Tore' : ORB_SPAWNS.length + ' Prismen'}</span></div>
+          <div className="map-selector" aria-label="Spielkarte">
+            <button className={mapId === 'emerald-bay' ? 'selected' : ''} disabled={inRoom} onClick={() => { setActiveCampaign(null); setMapId('emerald-bay'); setPlayerValue('prism-run.map', 'emerald-bay') }}><b>EMERALD BAY</b><small>Große Stadtinsel · 80 × 80</small></button>
+            <button className={mapId === 'sky-gardens' ? 'selected' : ''} disabled={inRoom} onClick={() => { setActiveCampaign(null); setMapId('sky-gardens'); setPlayerValue('prism-run.map', 'sky-gardens') }}><b>SKY GARDENS</b><small>Skyline · Parkour · Rallye</small></button>
+          </div>
+          <div className="cover-stats"><span><Clock3 size={16}/> {gameMode === 'rally' ? RALLY_SECONDS : gameMode === 'shooter' ? 180 : ROUND_SECONDS} Sek.</span><b/><span><Gamepad2 size={16}/> {inRoom ? 'Mehrspieler' : '3 Bots'}</span><b/><span>{gameMode === 'shooter' ? <Crosshair size={16}/> : <Sparkles size={16}/>} {gameMode === 'rally' ? routeForMap(mapId).length + ' Tore' : gameMode === 'shooter' ? (activeCampaign?.goal || 15) + ' Ziele' : (mapId === 'emerald-bay' ? 28 : ORB_SPAWNS.length) + ' Prismen'}</span></div>
           <div className="progress-card"><span><Sparkles size={16}/> {progress} Prismen gesammelt</span>
             <div className="progress-track"><i style={{ width: Math.min(100, progress / 500 * 100) + '%' }}/></div>
             <small>Season Pass · Stufe {Math.min(20, Math.floor(progress / 25))} / 20</small>
@@ -262,12 +301,19 @@ function App() {
           </button>
         </div>
         <div className="stage-badge"><span/> {inRoom ? 'RAUM AKTIV' : 'TRAINING'}</div>
-        <div className="map-label"><span>01</span> PRISM PLAZA</div>
+        <div className="map-label"><span>{mapId === 'emerald-bay' ? '02' : '01'}</span> {mapId === 'emerald-bay' ? 'EMERALD BAY' : 'PRISM PLAZA'}</div>
       </>}
       {mode === 'playing' && <>
-        <div className="hud-score"><span><Sparkles size={17}/> PRISMEN</span><strong>{snapshot.score}</strong></div>
+        <div className="hud-score"><span>{gameMode === 'shooter' ? <Crosshair size={17}/> : <Sparkles size={17}/>} {gameMode === 'shooter' ? 'ABSCHÜSSE' : 'PRISMEN'}</span><strong>{gameMode === 'shooter' ? snapshot.kills || 0 : snapshot.score}</strong></div>
         <div className="hud-time"><Clock3 size={18}/>{timeText(snapshot.remaining)}</div>
-        {gameMode === 'rally' && <div className="rally-hud"><b>HIMMELS-RALLYE</b><span>TOR {Math.min(snapshot.rallyIndex || 0, RALLY_ROUTE.length)} / {RALLY_ROUTE.length}</span></div>}
+        {activeCampaign ? <div className="campaign-hud"><span>KAPITEL {String(activeCampaign.chapter).padStart(2, '0')} · {activeCampaign.title}</span>
+          {activeCampaign.id === 'bay-guardian' ? <><b>STIKERPO · BOSS</b><div className="boss-meter"><i style={{ width: Math.max(0, Math.min(100, (snapshot.bossHealth ?? snapshot.bossMaxHealth ?? 200) / (snapshot.bossMaxHealth ?? 200) * 100)) + '%' }}/></div><small>{snapshot.bossHealth ?? snapshot.bossMaxHealth ?? 200} / 200 ENERGIE</small></>
+            : <b>{gameMode === 'rally' ? 'CHECKPOINT' : gameMode === 'shooter' ? 'BOTS' : 'PRISMEN'} {gameMode === 'rally' ? snapshot.rallyIndex || 0 : gameMode === 'shooter' ? snapshot.kills || 0 : snapshot.score} / {activeCampaign.goal}</b>}</div>
+          : gameMode === 'rally' && <div className="rally-hud"><b>HIMMELS-RALLYE</b><span>TOR {Math.min(snapshot.rallyIndex || 0, routeForMap(mapId).length)} / {routeForMap(mapId).length}</span></div>}
+        {gameMode === 'shooter' && <div className="shooter-hud">
+          <div className="shooter-health"><b>ENERGIE</b><span><i style={{ width: Math.max(0, Math.min(100, snapshot.health ?? 100)) + '%' }}/></span><strong>{Math.max(0, snapshot.health ?? 100)}</strong></div>
+          <div className="shooter-weapon"><span>WAFFE {['PULS-BLASTER', 'NOVA-STREUER', 'ARC-LANZE'][snapshot.weaponSlot || 0]}</span><b>{snapshot.weaponAmmo?.[snapshot.weaponSlot || 0] ?? 24} / {[24, 8, 12][snapshot.weaponSlot || 0]}</b><small>{snapshot.reloadRemaining ? 'LÄDT NACH …' : '1 · 2 · 3 WECHSELN  /  R NACHLADEN'}</small></div>
+        </div>}
         <div className="hud-rank"><div><Trophy size={15}/> RANG</div>
           {snapshot.standings.slice(0, 4).map((s, i) => <p key={i} className={s.name === 'Du' ? 'you' : ''}><span>{i + 1}</span><b>{s.name}</b><strong>{s.score}</strong></p>)}
         </div>
@@ -286,7 +332,7 @@ function App() {
             {control('Rechts', <ArrowRight/>, { strafe: 1 }, { strafe: 0 })}
           </div>
           <div className="touch-actions">
-            {control('Abklatschen', <span>TAG</span>, { tag: true }, { tag: false })}
+            {gameMode === 'shooter' ? control('Feuern', <span>FEUER</span>, { fire: true }, { fire: false }) : control('Abklatschen', <span>TAG</span>, { tag: true }, { tag: false })}
             {control('Sprinten', <span>SPRINT</span>, { sprint: true }, { sprint: false })}
             {control('Ducken und Rutschen', <span>DUCKEN</span>, { crouch: true }, { crouch: false })}
             {control('Springen', <span>SPRUNG</span>, { jump: true }, { jump: false })}
@@ -295,7 +341,8 @@ function App() {
       </>}
       {mode === 'finished' && <div className="finish-overlay">
         <div className="finish-card"><div className="eyebrow"><Trophy size={15}/> RUNDE BEENDET</div>
-          <h2>Dein Ergebnis</h2><div className="result-score"><Sparkles size={24}/>{snapshot.score} <small>Prismen</small></div>
+          {activeCampaign && <div className={'campaign-result ' + (campaignWon ? 'won' : 'missed')}><BookOpen size={18}/><span><b>{campaignWon ? 'Kapitel abgeschlossen' : 'Ziel noch offen'}</b><small>{activeCampaign.title} · {campaignWon ? 'Das nächste Kapitel ist freigeschaltet.' : 'Du brauchst ' + activeCampaign.goalLabel + '. Versuche es erneut.'}</small></span></div>}
+          <h2>Dein Ergebnis</h2><div className="result-score">{gameMode === 'shooter' ? <Crosshair size={24}/> : <Sparkles size={24}/>} {gameMode === 'shooter' ? snapshot.kills || 0 : snapshot.score} <small>{gameMode === 'shooter' ? 'Abschüsse' : 'Prismen'}</small></div>
           <p className="small-note">Insgesamt {progress} Prismen gesammelt</p>
           {unlocks.map(name => <p className="unlock-note" role="status" key={name}><Sparkles size={16}/> Im Season Pass abholbar: {name}</p>)}
           <div className="result-list">{snapshot.standings.slice(0, 4).map((s, i) => <div key={i}><span>{i + 1}.</span><b>{s.name}</b><strong>{s.score}</strong></div>)}</div>
@@ -316,19 +363,32 @@ function App() {
     {fullError && <div className="toast" role="status">{fullError}</div>}
     {modal === 'skins' && <SkinPicker selected={skin} progress={progress} onSelect={id => { setSkin(id); setSeason(loadSeason()) }} onClose={() => setModal(null)}/>}
     {modal === 'season' && <SeasonPass progress={progress} profile={season} onChange={changeSeason} onClose={() => setModal(null)}/>}
-    {modal && modal !== 'skins' && modal !== 'season' && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null) }}>
-      <section className="dialog" role="dialog" aria-modal="true" aria-label={modalTitle}>
+    {modal === 'account' && <AccountPanel initialName={name} onNameChange={n => { setName(n); setDraftName(n); setPlayerValue('prism-run.name', n) }} onClose={() => setModal(null)}/>}
+    {modal && modal !== 'skins' && modal !== 'season' && modal !== 'account' && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null) }}>
+      <section className={'dialog' + (modal === 'campaign' ? ' campaign-dialog' : '')} role="dialog" aria-modal="true" aria-label={modalTitle}>
         <button className="close" onClick={() => setModal(null)} aria-label="Schließen"><X size={20}/></button>
         <div className="dialog-kicker"><span/> PRISM RUN</div><h2>{modalTitle}</h2>
+        {modal === 'campaign' && <>
+          <p>Sechs Missionen verbinden Sammeln, Rallye und Shooter zu einer fortlaufenden Geschichte.</p>
+          <CampaignPanel progress={campaign} disabled={inRoom} onLaunch={mission => {
+            if (inRoom) return
+            setGameMode(mission.mode); setMapId(mission.map)
+            setPlayerValue('prism-run.map', mission.map)
+            begin(mission.mode, mission.map, mission)
+          }}/>
+          {inRoom && <p className="small-note">Verlasse den Mehrspielerraum, um eine Kampagnenmission zu starten.</p>}
+          <button className="dialog-secondary" onClick={() => setModal(null)}>Zurück zur Lobby</button>
+        </>}
         {modal === 'controls' && <>
-          <p>Sammle möglichst viele Prismen in zwei Minuten. Die Prismen erscheinen nach kurzer Zeit erneut.</p>
+          <p>{gameMode === 'shooter' ? 'Wechsle die Waffen mit 1, 2 und 3. Treffer werden sofort gezählt.' : gameMode === 'rally' ? 'Durchquere die Tore der Reihe nach. Der nächste Checkpoint wird hervorgehoben.' : 'Sammle möglichst viele Prismen. Sie erscheinen nach kurzer Zeit erneut.'}</p>
           <div className="help-list">
             <div><b>Bewegen</b><span>W A S D / Pfeiltasten</span></div>
             <div><b>Springen</b><span>Leertaste</span></div>
             <div><b>Sprinten</b><span>Umschalt gedrückt halten</span></div>
             <div><b>Ducken / Rutschen</b><span>Strg oder C</span></div>
             <div><b>Kamera drehen</b><span>Maus / Q / E</span></div>
-            <div><b>Abklatschen</b><span>F / TAG</span></div>
+            {gameMode !== 'shooter' && <div><b>Abklatschen</b><span>F / TAG</span></div>}
+            {gameMode === 'shooter' && <><div><b>Schießen</b><span>Linke Maustaste / FEUER auf Touch</span></div><div><b>Waffen wechseln</b><span>1 Puls · 2 Nova · 3 Arc</span></div><div><b>Nachladen</b><span>R drücken</span></div></>}
             <div><b>Power-ups</b><span>Aufnehmen · Turbo und Sprungschub</span></div>
             {gameMode === 'rally' && <div><b>Himmels-Rallye</b><span>Die Tore der Reihe nach durchqueren</span></div>}
             <div><b>Vollbild</b><span>F11</span></div>
@@ -364,7 +424,7 @@ function App() {
             <div className="room-box"><small>RAUMCODE</small><strong>{roomCode || codeInput.toUpperCase()}</strong>
               {status === 'hosting' && <button className="icon-button" onClick={() => void copyCode()} aria-label="Code kopieren">{copied ? <Check size={18}/> : <Copy size={18}/>}</button>}</div>
             <div className="room-people"><UsersRound size={17}/> {remotes.length + 1} / 8 Spieler · {status === 'hosting' ? 'Du bist Host' : 'Verbunden'}</div>
-            {status === 'hosting' && <button className="dialog-primary" onClick={() => room.current?.startRound(gameMode)}><Play size={17}/> Runde für alle starten</button>}
+            {status === 'hosting' && <button className="dialog-primary" onClick={() => room.current?.startRound(gameMode, mapId)}><Play size={17}/> Runde für alle starten</button>}
             {status === 'joined' && <p className="small-note">Der Host startet die nächste Runde.</p>}
             <button className="subtle-button" onClick={leaveRoom}><LogOut size={16}/> Raum verlassen</button>
           </> : <>

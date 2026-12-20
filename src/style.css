@@ -144,6 +144,7 @@ kbd { font: 750 11px "Segoe UI",system-ui,sans-serif; background: #293450; color
 .subtle-button { justify-content: center; gap: 7px; color: #b7c5df; font-size: 13px; font-weight: 750; padding: 11px; width: 100% }
 .modal-backdrop { position: fixed; z-index: 10; background: #0b122ab3; }
 .dialog { background: #1b2540; border: 1px solid #465574; position: relative; max-height: min(90dvh, 700px); overflow: auto }
+.campaign-dialog { width: min(94vw, 820px); scrollbar-width: thin; scrollbar-color: #627891 #1b2540 }
 .close { position: absolute; right: 16px; top: 16px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #c0cce2; background: #2b3855 }
 .dialog-kicker { display: flex; align-items: center; gap: 7px; color: var(--mint); font-size: 10px; font-weight: 850; letter-spacing: .16em }
 .dialog p { color: #c4cfe4; font-size: 14px; line-height: 1.5 }
@@ -232,11 +233,34 @@ input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: 
 .mode-selector button > span { display: grid; min-width: 0; gap: 3px }
 .mode-selector button b { font-size: 11px; line-height: 1.15 }
 .mode-selector button small { color: #aec4d7; font-size: 9px; line-height: 1.2 }
+.map-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px }
+.map-selector button { display: grid; gap: 4px; padding: 8px; text-align: left; color: #d7e8f4; border: 1px solid #7694a755; border-radius: 9px; background: #16283dd9 }
+.map-selector button.selected { color: #c1fff0; border-color: #73dfc4; background: #17534fba }
+.map-selector button b { font-size: 9px; letter-spacing: .06em }
+.map-selector button small { color: #aec4d7; font-size: 8px }
+.map-selector button:disabled { opacity: .7; cursor: default }
 .powerup-notice { position: absolute; left: 50%; top: 33%; transform: translateX(-50%); padding: 9px 15px; border: 1px solid #73dcd0; border-radius: 12px; background: #173a4aeb; color: #c6fff0; font-size: 14px; font-weight: 850; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 26px #0e223b72 }
 .boost-chip { position: absolute; bottom: 76px; left: 20px; padding: 7px 12px; border: 1px solid #66dbca; border-radius: 12px; background: #163747ec; color: #a7f8e6; font-size: 12px; font-weight: 850; pointer-events: none }
 .boost-jump { bottom: 112px; color: #dfc5ff; border-color: #b389f0 }
 .rally-hud { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 2px; padding: 7px 12px; border: 1px solid #7ee8d7; border-radius: 11px; background: #172f49dc; color: #9df6df; text-align: center; font-size: 10px; letter-spacing: .08em; pointer-events: none }
 .rally-hud span { color: #f7d28d; font-size: 13px; font-weight: 850 }
+.campaign-hud { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 3px; min-width: 220px; padding: 8px 13px; border: 1px solid #76d8c6; border-radius: 11px; background: #172f49e8; color: #a7f2df; text-align: center; pointer-events: none; box-shadow: 0 7px 22px #0e223b44 }
+.campaign-hud span { overflow: hidden; color: #c9d8e8; font-size: 8px; font-weight: 800; letter-spacing: .1em; text-overflow: ellipsis; white-space: nowrap }
+.campaign-hud b { color: #f7d28d; font-size: 13px; letter-spacing: .04em }
+.campaign-hud small { color: #b7c8da; font-size: 8px; font-weight: 800; letter-spacing: .08em }
+.boss-meter { height: 7px; overflow: hidden; border-radius: 8px; background: #39475d }
+.boss-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#f0718f,#ffc56e); transition: width .1s }
+.shooter-hud { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: grid; grid-template-columns: 140px 230px; gap: 8px; align-items: stretch; pointer-events: none }
+.shooter-health, .shooter-weapon { display: grid; align-content: center; gap: 5px; padding: 9px 11px; border: 1px solid #728aa3; border-radius: 11px; background: #17243be8; box-shadow: 0 7px 22px #0e223b44 }
+.shooter-health { grid-template-columns: auto 1fr auto; align-items: center }
+.shooter-health b, .shooter-weapon span { color: #a7f2df; font-size: 9px; font-weight: 850; letter-spacing: .08em }
+.shooter-health > span { height: 7px; overflow: hidden; border-radius: 8px; background: #3a4760 }
+.shooter-health > span i { display: block; height: 100%; background: linear-gradient(90deg,#f1a86e,#83efcc); transition: width .1s }
+.shooter-health strong { color: #e8f4ff; font-size: 11px }
+.shooter-weapon { grid-template-columns: 1fr auto; min-width: 0 }
+.shooter-weapon b { color: #f4d791; font-size: 15px }
+.shooter-weapon small { grid-column: 1 / -1; color: #aec4d7; font-size: 8px; letter-spacing: .04em }
+.shooter-weapon span { white-space: nowrap }
 @media (max-width: 650px) {
   .mode-selector { margin-top: 9px }
   .mode-selector button { min-height: 49px; padding: 6px }
@@ -246,6 +270,13 @@ input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: 
   .touch-pad { grid-template-columns: repeat(3,36px); gap: 3px }
   .rally-hud { top: 63px; font-size: 8px; padding: 5px 8px }
   .rally-hud span { font-size: 11px }
+  .campaign-hud { top: 61px; min-width: 180px; padding: 6px 9px }
+  .campaign-hud b { font-size: 11px }
+  .campaign-dialog { width: min(96vw, 820px) }
+  .shooter-hud { bottom: 6px; grid-template-columns: 110px 180px; gap: 5px }
+  .shooter-health, .shooter-weapon { padding: 6px 7px }
+  .shooter-health b, .shooter-weapon span { font-size: 7px }
+  .shooter-weapon b { font-size: 12px }
   .boost-chip { left: 9px; bottom: 65px; font-size: 10px }
   .boost-jump { bottom: 101px }
 }
@@ -256,6 +287,72 @@ input { width: 100%; border: 1px solid #52617e; border-radius: 9px; background: 
 .progress-track i { display: block; height: 100%; background: #82e5cf; border-radius: inherit }
 .update-notes { padding-left: 20px; color: #c6d6e5; line-height: 1.55 }
 .unlock-note { display: flex; align-items: center; gap: 7px; color: #a4f6df; font-weight: 800 }
+.account-dialog { width: min(94vw, 520px) }
+.account-setup { display: flex; align-items: flex-start; gap: 10px; padding: 12px; margin: 14px 0; border: 1px solid #536985; border-radius: 12px; background: #17243b; color: #c7d7e9; font-size: 12px; line-height: 1.5 }
+.account-setup svg { flex: 0 0 auto; color: #88e8d2 }
+.online-profile-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin: 14px 0 10px; border: 1px solid #536985; border-radius: 12px; background: #141f35 }
+.online-profile-card > div { display: grid; gap: 4px }
+.online-profile-card small { color: #8de8d4; font-size: 9px; font-weight: 850; letter-spacing: .12em }
+.online-profile-card strong { color: #f4f8ff; font-size: 16px }
+.online-profile-card > span { color: #b7c8dc; font-size: 12px }
+.emerald-balance { display: flex; align-items: center; gap: 5px; color: #91f3d9 !important; font-size: 18px !important; font-weight: 850 }
+.clan-section { margin-top: 20px; padding-top: 14px; border-top: 1px solid #394866 }
+.clan-section h3 { display: flex; align-items: center; gap: 7px; margin: 0; color: #dff8ef; font-size: 15px }
+.clan-members { display: grid; gap: 6px; margin: 12px 0 }
+.clan-members > div, .clan-invite { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 9px; background: #141f35; color: #e4edf9; font-size: 13px }
+.clan-members small, .clan-invite small { color: #9fb3cb; font-size: 10px }
+.clan-invite { margin-top: 8px }
+.clan-invite > span { display: grid; gap: 3px; flex: 1 }
+.clan-invite button { display: grid; place-items: center; width: 31px; height: 31px; border: 1px solid #536985; border-radius: 8px; color: #c9fae9; background: #25364e }
+.online-success { padding: 9px 11px; border: 1px solid #479f90; border-radius: 9px; background: #173a35; color: #aeffe5 !important }
+.clan-rank { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; margin-top: 6px; border-radius: 9px; background: #141f35; color: #e4edf9; font-size: 13px }
+.clan-rank > b { color: #8de8d4 }
+.clan-rank > span { display: grid; gap: 2px }
+.clan-rank small { color: #9fb3cb; font-size: 10px }
+.clan-rank strong { color: #f0d18a }
+.campaign-panel { display: grid; gap: 12px; padding: 2px 3px 4px 0 }
+.campaign-intro { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center }
+.campaign-intro p { margin: 0 0 5px; line-height: 1.4 }
+.campaign-art { min-height: 86px; display: grid; place-content: center; justify-items: center; gap: 7px; border: 1px solid #68cdbb; border-radius: 13px; color: #b7ffea; background: radial-gradient(circle at 50% 30%,#3c7f7b,#1d304b 73%); font-size: 9px; font-weight: 850; letter-spacing: .14em }
+.campaign-progress { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 10px 12px; border: 1px solid #526982; border-radius: 10px; background: #16243a }
+.campaign-progress > span { color: #91e8d4; font-size: 9px; font-weight: 850; letter-spacing: .12em }
+.campaign-progress > strong { color: #f0f5ff; font-size: 12px }
+.campaign-progress > i { grid-column: 1 / -1; height: 6px; overflow: hidden; border-radius: 8px; background: #394b63 }
+.campaign-progress > i > b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#63d6bf,#9be8ba); transition: width .2s }
+.campaign-missions { display: grid; gap: 8px }
+.campaign-mission { display: grid; grid-template-columns: 31px minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 10px; border: 1px solid #576d87; border-radius: 12px; background: linear-gradient(120deg,#1d2c43,#172238); color: #e8f1fb }
+.campaign-mission.cleared { border-color: #4a9d8b }
+.campaign-mission.locked { opacity: .58 }
+.campaign-number { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #30455d; color: #b9f4e4; font-size: 12px; font-weight: 850 }
+.campaign-mission.cleared .campaign-number { background: #225b52; color: #bdffeb }
+.campaign-mission-copy { min-width: 0 }
+.campaign-kicker { color: #8fe6d3; font-size: 8px; font-weight: 850; letter-spacing: .11em }
+.campaign-mission h3 { margin: 3px 0; font-size: 13px }
+.campaign-mission-copy > p { margin: 0; color: #b7c8da; font-size: 10px; line-height: 1.35 }
+.campaign-meta { display: flex; flex-wrap: wrap; gap: 7px 12px; margin-top: 7px; color: #d7e4f2; font-size: 9px }
+.campaign-meta span { display: inline-flex; align-items: center; gap: 4px }
+.campaign-meta svg { color: #9cf0dd }
+.campaign-launch { display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-width: 86px; min-height: 33px; padding: 0 9px; border: 1px solid #5b998f; border-radius: 8px; color: #d5fff3; background: #214e4c; font-size: 10px; font-weight: 800 }
+.campaign-launch:disabled { border-color: #526174; color: #a9b5c5; background: #293448; cursor: default }
+.campaign-footer { display: flex; align-items: center; gap: 7px; color: #9fb2c8; font-size: 10px }
+.campaign-footer svg { color: #91dfd0 }
+.active-campaign { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-top: 8px; border: 1px solid #5db2a1; border-radius: 10px; background: #183c42e8; color: #b7f8e6; font-size: 10px }
+.active-campaign > span { display: grid; gap: 3px; flex: 1; font-weight: 800 }
+.active-campaign small { color: #c1d9e3; font-size: 9px; font-weight: 500 }
+.active-campaign button { padding: 4px 8px; border: 1px solid #668b9e; border-radius: 7px; color: #e1f4ff; background: #23384e; font-size: 9px }
+.campaign-result { display: flex; align-items: flex-start; gap: 9px; padding: 10px; margin: 12px 0; border: 1px solid #8a7080; border-radius: 10px; background: #342538; color: #ffd2be; text-align: left }
+.campaign-result.won { border-color: #5da998; background: #173a39; color: #b5f7df }
+.campaign-result > span { display: grid; gap: 3px }
+.campaign-result small { color: #c4d5e0; font-size: 10px; line-height: 1.35 }
+@media (max-width: 650px) {
+  .campaign-open { min-width: 0; padding: 0 9px }
+  .campaign-intro { grid-template-columns: 1fr }
+  .campaign-art { min-height: 62px }
+  .campaign-mission { grid-template-columns: 27px minmax(0,1fr); gap: 7px; padding: 8px }
+  .campaign-number { width: 26px; height: 26px }
+  .campaign-launch { grid-column: 2; justify-self: start; min-height: 29px }
+  .campaign-mission h3 { font-size: 12px }
+}
 .tag-notice, .tag-status {
   position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none;
   padding: 8px 14px; border-radius: 12px; background: #193744ed; color: #b6f5e1;

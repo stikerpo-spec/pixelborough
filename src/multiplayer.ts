@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs'
 import { isSkinId, type SkinId } from './skins.ts'
-import { canTag, TAG_COOLDOWN, TAG_SECONDS, type GameMode } from './simulation.ts'
+import { canTag, TAG_COOLDOWN, TAG_SECONDS, type GameMode, type MapId } from './simulation.ts'
 
 export type PlayerState = { x: number; y: number; z: number; score: number }
 export type RemotePlayer = PlayerState & { id: string; name: string; skin: SkinId }
@@ -9,7 +9,7 @@ export type RoomCallbacks = {
   onPlayers: (players: RemotePlayer[]) => void
   onStatus: (status: RoomStatus, message?: string) => void
   onCode?: (code: string) => void
-  onStart?: (mode: GameMode) => void
+  onStart?: (mode: GameMode, mapId: MapId) => void
   onTagged?: () => void
   onTagNotice?: (message: string) => void
 }
@@ -17,7 +17,7 @@ type Message =
   | { kind: 'hello'; name: string; skin: SkinId }
   | { kind: 'state'; state: PlayerState }
   | { kind: 'roster'; players: RemotePlayer[] }
-  | { kind: 'start'; mode: GameMode }
+  | { kind: 'start'; mode: GameMode; mapId: MapId }
   | { kind: 'tag'; target: string }
   | { kind: 'tagged' }
   | { kind: 'tag-result'; success: boolean }
@@ -197,7 +197,7 @@ export class ArenaRoom {
         conn.on('data', data => {
           if (generation !== this.generation || !data || typeof data !== 'object') return
           const m = data as Partial<Message>
-          if (m.kind === 'start') { this.callbacks.onStart?.(m.mode === 'rally' ? 'rally' : 'collect'); return }
+          if (m.kind === 'start') { this.callbacks.onStart?.(m.mode === 'rally' ? 'rally' : 'collect', m.mapId === 'emerald-bay' ? 'emerald-bay' : 'sky-gardens'); return }
           if (m.kind === 'tagged') { this.callbacks.onTagged?.(); return }
           if (m.kind === 'tag-result') {
             this.callbacks.onTagNotice?.(m.success ? 'Gegner abgeklatscht!' : 'Abklatschen nicht möglich.')
@@ -241,13 +241,13 @@ export class ArenaRoom {
   }
 
   /** Call at a modest rate, e.g. 10 times per second while playing. */
-  startRound(mode: GameMode = 'collect') {
+  startRound(mode: GameMode = 'collect', mapId: MapId = 'sky-gardens') {
     if (!this.hosting) return
     this.tagReady.clear(); this.taggedUntil.clear()
     for (const conn of this.connections.values()) {
-      if (conn.open) conn.send({ kind: 'start', mode } satisfies Message)
+      if (conn.open) conn.send({ kind: 'start', mode, mapId } satisfies Message)
     }
-    this.callbacks.onStart?.(mode)
+    this.callbacks.onStart?.(mode, mapId)
   }
 
   private processTag(source: string, target: string) {

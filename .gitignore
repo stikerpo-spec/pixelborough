@@ -5,3 +5,6 @@ dist/
 __pycache__/
 .DS_Store
 release/
+.env
+.env.*
+!.env.example

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { ARENA_BOXES, canTag, createGame, POWERUP_SECONDS, RALLY_ROUTE, stepGame, TAG_COOLDOWN, TAG_SECONDS, type GameMode, type GameState, type Input } from './simulation'
+import { ARENA_BOXES, boxesForMap, canTag, createGame, POWERUP_SECONDS, routeForMap, stepGame, TAG_COOLDOWN, TAG_SECONDS, type GameMode, type GameState, type Input, type MapId } from './simulation'
 import type { RemotePlayer } from './multiplayer'
 import { type SkinId, skins } from './skins'
 import modelUrls from 'virtual:prism-models'
@@ -13,6 +13,8 @@ export type SceneSnapshot = {
   score: number; remaining: number; standings: { name: string; score: number }[]
   taggedRemaining?: number; tagCooldown?: number; rallyIndex?: number
   sprintBoostRemaining?: number; jumpBoostRemaining?: number; powerupEvent?: number; powerupMessage?: string
+  health?: number; kills?: number; bossHealth?: number; bossMaxHealth?: number
+  weaponSlot?: number; weaponAmmo?: number[]; reloadRemaining?: number; damageEvent?: number
 }
 type Props = {
   mode: Mode
@@ -21,16 +23,18 @@ type Props = {
   remotes: RemotePlayer[]
   onSnapshot: (snapshot: SceneSnapshot) => void
   onPosition: (p: { x: number; y: number; z: number; score: number }) => void
-  onFinish: (score: number) => void
+  onFinish: (score: number, kills?: number, rallyIndex?: number) => void
   onTag: (id: string) => void
   onTagNotice: (message: string) => void
   onPowerupNotice: (message: string) => void
   taggedAt: number
   trailColor?: string
-  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean; tag: boolean }
+  touch: { forward: number; strafe: number; jump: boolean; turn: number; sprint: boolean; crouch: boolean; tag: boolean; fire: boolean }
   paused: boolean
   skin: SkinId
   gameMode: GameMode
+  mapId: MapId
+  missionGoal?: number
   onPointerUnlock: () => void
 }
 const botNames = ['Nova', 'Echo', 'Luma', 'Flux', 'Sol', 'Orbit']
@@ -141,7 +145,7 @@ function signTexture(text: string, sub: string) {
   c.fillStyle = '#f8c989'; c.font = 'bold 27px system-ui'; c.fillText(sub, 256, 190)
   const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t
 }
-function buildArena(scene: THREE.Scene) {
+function buildSkyGardens(scene: THREE.Scene) {
   const arena = new THREE.Group(); scene.add(arena)
   const floorMat = material('#ffffff', { map: floorTexture() })
   arena.add(block(47, 1.4, 47, palette.edge, 0, -1.05, 0, .35))
@@ -216,6 +220,96 @@ function buildArena(scene: THREE.Scene) {
   }
   return arena
 }
+function buildEmeraldBay(scene: THREE.Scene) {
+  const arena = new THREE.Group(); scene.add(arena)
+  arena.add(block(83, 1.4, 83, palette.edge, 0, -1.05, 0, .45))
+  arena.add(block(83.5, .2, 83.5, palette.trim, 0, -1.7, 0))
+  arena.add(block(82.4, .75, 82.4, palette.wall, 0, -2.13, 0, .22))
+  const underside = mesh(new THREE.CylinderGeometry(56, 38, 7, 6), palette.dark, 0, -5.2, 0)
+  underside.rotation.y = Math.PI / 6; arena.add(underside)
+  const floor = mesh(new THREE.PlaneGeometry(80, 80), material('#ffffff', { map: floorTexture() }), 0, .008, 0, false)
+  floor.rotation.x = -Math.PI / 2; arena.add(floor)
+  const asphalt = material('#263b4a', { roughness: .96 })
+  const roadLine = material('#f0d093', { emissive: '#6b4a19', emissiveIntensity: .16, roughness: .8 })
+  const pavement = material('#8297a2', { roughness: .88 })
+  const groundPlane = (width: number, depth: number, x: number, z: number, mat: THREE.Material) => {
+    const piece = mesh(new THREE.PlaneGeometry(width, depth), mat, x, .024, z, false)
+    piece.rotation.x = -Math.PI / 2; arena.add(piece)
+  }
+  // Four districts meet around a generous central plaza and a broad cross-town road.
+  groundPlane(80, 10, 0, 0, asphalt); groundPlane(10, 80, 0, 0, asphalt)
+  groundPlane(80, 4, 0, -20, asphalt); groundPlane(80, 4, 0, 20, asphalt)
+  groundPlane(4, 80, -20, 0, asphalt); groundPlane(4, 80, 20, 0, asphalt)
+  groundPlane(25, 25, 0, 0, material('#3e877c', { roughness: .7, emissive: '#0e352d', emissiveIntensity: .15 }))
+  for (const [x, z, w, d] of [[0, -5.2, 80, .1], [0, 5.2, 80, .1], [-5.2, 0, .1, 80], [5.2, 0, .1, 80]] as const) {
+    groundPlane(w, d, x, z, roadLine)
+  }
+  for (const [x, z] of [[-34, -34], [34, -34], [-34, 34], [34, 34]] as const) {
+    arena.add(block(9, .18, 9, pavement, x, .1, z, .24))
+  }
+  const windows = [
+    material('#84eedb', { emissive: '#1aa995', emissiveIntensity: .62, metalness: .18, roughness: .24 }),
+    material('#ffc987', { emissive: '#a65b21', emissiveIntensity: .48, metalness: .12, roughness: .28 }),
+    material('#b4a0ff', { emissive: '#6942c3', emissiveIntensity: .5, metalness: .16, roughness: .25 }),
+  ]
+  const facades = [
+    material('#486778', { color: '#496b7c', metalness: .18, roughness: .35 }),
+    material('#756989', { color: '#736c94', metalness: .12, roughness: .38 }),
+    material('#4f827d', { color: '#4f827d', metalness: .12, roughness: .38 }),
+    material('#9b765b', { color: '#9b765b', metalness: .1, roughness: .43 }),
+  ]
+  for (const [index, building] of boxesForMap('emerald-bay').entries()) {
+    if (!building.id.startsWith('building-')) continue
+    const { x, y, z } = building.center, { x: w, y: h, z: d } = building.size
+    const base = facades[index % facades.length], glass = windows[index % windows.length]
+    arena.add(block(w + .55, .4, d + .55, palette.dark, x, .28, z, .12))
+    arena.add(block(w, h, d, base, x, y, z, .12))
+    arena.add(block(w + .22, .2, d + .22, index % 2 ? palette.trim : palette.mint, x, h + .1, z, .06))
+    for (const face of [-1, 1]) {
+      for (let floorIndex = 0; floorIndex < Math.max(1, Math.floor(h / 2.4) - 1); floorIndex++) {
+        const wy = .9 + floorIndex * 2.25
+        for (let column = 0; column < Math.max(2, Math.floor(w / 2)); column++) {
+          const wx = x - w / 2 + 1.15 + column * 2
+          arena.add(block(.82, .9, .055, glass, wx, wy, z + face * (d / 2 + .03), .035))
+          const wz = z - d / 2 + 1.15 + column * 2
+          arena.add(block(.055, .9, .82, glass, x + face * (w / 2 + .03), wy, wz, .035))
+        }
+      }
+    }
+    // Crown silhouettes make each city block read clearly from the third-person camera.
+    if (h > 10) {
+      const crown = mesh(new THREE.ConeGeometry(Math.max(w, d) * .28, Math.min(5, h * .22), 6), palette.trim, x, h + 1.6, z)
+      crown.rotation.y = Math.PI / 6; arena.add(crown)
+      const light = new THREE.PointLight(index % 2 ? '#f5ae70' : '#63efdc', 2, 12)
+      light.position.set(x, h + 2.5, z); arena.add(light)
+    }
+  }
+  // Central fountain, elevated crosswalks, street lamps, and garden trees give the bay a skyline.
+  const pool = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, .24, 8), material('#46a9aa', { metalness: .28, roughness: .2, emissive: '#164e59', emissiveIntensity: .45 }))
+  pool.position.set(0, .17, 0); pool.receiveShadow = true; arena.add(pool)
+  const fountain = mesh(new THREE.OctahedronGeometry(1.7, 0), material('#91f4e3', { metalness: .24, roughness: .2, emissive: '#178c7e', emissiveIntensity: .8 }), 0, 2.2, 0)
+  fountain.scale.y = 1.6; arena.add(fountain)
+  const treeMat = material('#3caa81', { roughness: .8 })
+  const trunkMat = material('#88674d', { roughness: .92 })
+  for (const [x, z] of [[-14, -14], [-14, 14], [14, -14], [14, 14], [-32, 0], [32, 0], [0, -35], [16, 35]] as const) {
+    const trunk = mesh(new THREE.CylinderGeometry(.28, .42, 2.3, 7), trunkMat, x, 1.15, z)
+    const crown = mesh(new THREE.IcosahedronGeometry(1.55, 1), treeMat, x, 2.95, z)
+    crown.scale.set(1, 1.15, 1); arena.add(trunk, crown)
+    const lamp = mesh(new THREE.CylinderGeometry(.07, .09, 2.7, 8), palette.trim, x + 2, 1.35, z + 2)
+    const head = mesh(new THREE.SphereGeometry(.22, 12, 8), windows[0], x + 2, 2.73, z + 2, false)
+    const glow = new THREE.PointLight('#73e6d2', 1.2, 5); glow.position.set(x + 2, 2.8, z + 2)
+    arena.add(lamp, head, glow)
+  }
+  for (const b of boxesForMap('emerald-bay')) {
+    if (!b.id.includes('deck') && !b.id.includes('step')) continue
+    arena.add(block(b.size.x, b.size.y, b.size.z, palette.deck, b.center.x, b.center.y, b.center.z, .08))
+    arena.add(block(b.size.x + .08, .11, b.size.z + .08, palette.mint, b.center.x, b.center.y + b.size.y / 2, b.center.z, .025))
+  }
+  return arena
+}
+function buildArena(scene: THREE.Scene, mapId: MapId) {
+  return mapId === 'emerald-bay' ? buildEmeraldBay(scene) : buildSkyGardens(scene)
+}
 function createBeacon(scene: THREE.Scene) {
   const beacon = new THREE.Group(); beacon.position.y = 7.5; scene.add(beacon)
   const glass = new THREE.MeshPhysicalMaterial({
@@ -250,6 +344,25 @@ function fallbackAvatar() {
   g.add(block(.23, .62, .3, suit, -.48, .98, 0), block(.23, .62, .3, suit, .48, .98, 0))
   return g
 }
+function blaster(slot: number) {
+  const body = material('#303950', { metalness: .62, roughness: .28 })
+  const trim = material(slot === 0 ? '#5ee4d2' : slot === 1 ? '#ffb66d' : '#b798ff', {
+    metalness: .45, roughness: .22, emissive: slot === 0 ? '#168778' : slot === 1 ? '#874313' : '#6241aa', emissiveIntensity: 1.15,
+  })
+  const dark = material('#171d31', { metalness: .38, roughness: .42 })
+  const gun = new THREE.Group()
+  gun.add(block(slot === 1 ? .28 : .2, .2, slot === 2 ? .82 : .64, body, 0, 0, -.2, .045))
+  const barrel = mesh(new THREE.CylinderGeometry(slot === 1 ? .075 : .052, .07, slot === 2 ? .75 : .48, 12), dark, 0, .015, -.62, false)
+  barrel.rotation.x = -Math.PI / 2; gun.add(barrel)
+  gun.add(block(slot === 1 ? .32 : .22, .075, .34, trim, 0, .115, -.18, .025))
+  gun.add(block(.12, .23, .16, dark, 0, -.17, .08, .03))
+  gun.add(block(.25, .075, .24, trim, 0, -.12, -.46, .025))
+  const crystal = mesh(new THREE.OctahedronGeometry(slot === 1 ? .13 : .1, 0), trim, 0, .18, -.18, false)
+  crystal.rotation.x = .18; gun.add(crystal)
+  const sight = mesh(new THREE.BoxGeometry(.06, .08, .12), trim, 0, .15, -.5, false); gun.add(sight)
+  gun.scale.setScalar(slot === 2 ? .85 : 1)
+  return gun
+}
 function environment(scene: THREE.Scene) {
   let seed = 42
   const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
@@ -281,11 +394,11 @@ function nameTag(name: string) {
 export function ArenaScene(props: Props) {
   const host = useRef<HTMLDivElement>(null)
   const live = useRef(props); live.current = props
-  const game = useRef<GameState>(createGame(3, props.gameMode))
+  const game = useRef<GameState>(createGame(3, props.gameMode, props.mapId, props.missionGoal ?? null))
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
-    game.current = createGame(props.multiplayer ? 0 : 3, props.gameMode)
-  }, [props.runId, props.multiplayer, props.gameMode])
+    game.current = createGame(props.multiplayer ? 0 : 3, props.gameMode, props.mapId, props.missionGoal ?? null)
+  }, [props.runId, props.multiplayer, props.gameMode, props.mapId, props.missionGoal])
   useEffect(() => {
     const el = host.current
     if (!el) return
@@ -307,12 +420,19 @@ export function ArenaScene(props: Props) {
     sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.bias = -.00025; sun.shadow.normalBias = .035; scene.add(sun)
     const fill = new THREE.DirectionalLight('#a3b9ff', .85); fill.position.set(-15, 8, -16); scene.add(fill)
-    buildArena(scene); environment(scene)
+    buildArena(scene, props.mapId); environment(scene)
     const { beacon, halo } = createBeacon(scene)
     let loadedBeacon: THREE.Object3D | null = null
     const loader = new GLTFLoader()
     const actors: THREE.Object3D[] = Array.from({ length: 10 }, () => fallbackAvatar())
     actors.forEach(a => scene.add(a))
+    const weaponHand = new THREE.Group(); scene.add(weaponHand)
+    const weaponModels = [blaster(0), blaster(1), blaster(2)]
+    weaponModels.forEach(model => weaponHand.add(model))
+    const tracerMaterial = new THREE.LineBasicMaterial({ color: '#78ffed', transparent: true, opacity: .9 })
+    const tracerGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()])
+    const tracer = new THREE.Line(tracerGeometry, tracerMaterial); tracer.visible = false; scene.add(tracer)
+    let lastShotEvent = 0, tracerUntil = 0
     const requested: (SkinId | null)[] = actors.map(() => null)
     const skinModels = new Map<SkinId, Promise<THREE.Object3D>>()
     const joints: Record<string, THREE.Object3D>[] = actors.map(() => ({}))
@@ -334,7 +454,8 @@ export function ArenaScene(props: Props) {
       scene.add(group)
       return { group, halo, light }
     })
-    const routeGates = RALLY_ROUTE.map((point, index) => {
+    const activeRoute = routeForMap(props.mapId)
+    const routeGates = activeRoute.map((point, index) => {
       const group = new THREE.Group()
       group.position.set(point.x, .035, point.z)
       const halo = new THREE.Mesh(
@@ -419,9 +540,11 @@ export function ArenaScene(props: Props) {
         scene.remove(old); actors[index] = next; scene.add(next)
       }).catch(() => { /* The fallback remains visible if loading fails. */ })
     }
-    addModel('environment-horizon', model => decorations.add(model))
-    addModel('environment-trim', model => decorations.add(model))
-    addModel('environment-facades', model => decorations.add(model))
+    if (props.mapId === 'sky-gardens') {
+      addModel('environment-horizon', model => decorations.add(model))
+      addModel('environment-trim', model => decorations.add(model))
+      addModel('environment-facades', model => decorations.add(model))
+    }
     addModel('crystal', model => {
       crystals.forEach(g => { g.clear(); const m = clone(model); m.position.y = -.55; g.add(m) })
     })
@@ -433,11 +556,11 @@ export function ArenaScene(props: Props) {
     addModel('beacon', model => {
       scene.remove(beacon, halo)
       loadedBeacon = model
-      model.position.set(0, 4.9, 0)
+      model.position.set(0, props.mapId === 'emerald-bay' ? 22 : 4.9, props.mapId === 'emerald-bay' ? -27 : 0)
       decorations.add(model)
     })
     const keys = new Set<string>()
-    let yaw = 0, pitch = 0, drag = false, pointerX = 0, pointerY = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
+    let yaw = 0, pitch = 0, drag = false, fireHeld = false, pointerX = 0, pointerY = 0, last = 0, snapshotAt = 0, frame = 0, currentRun = -1, finished = false
     let hadPointerLock = false
     let lastTagEvent = 0, lastTaggedAt = live.current.taggedAt, lastPowerupEvent = 0, lastRallyEvent = 0
     const input = (): Input => ({
@@ -446,11 +569,12 @@ export function ArenaScene(props: Props) {
       jump: keys.has('Space') || live.current.touch.jump,
       sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || live.current.touch.sprint,
       crouch: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC') || live.current.touch.crouch, yaw,
-      tag: keys.has('KeyF') || live.current.touch.tag,
+      pitch, tag: keys.has('KeyF') || live.current.touch.tag, fire: fireHeld || live.current.touch.fire,
+      reload: keys.has('KeyR'), weaponSlot: keys.has('Digit1') ? 0 : keys.has('Digit2') ? 1 : keys.has('Digit3') ? 2 : undefined,
     })
     const keyDown = (e: KeyboardEvent) => {
       if (live.current.mode !== 'playing' || live.current.paused || (e.target instanceof HTMLElement && ['INPUT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName))) return
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'KeyF', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'KeyF', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault(); keys.add(e.code)
       }
     }
@@ -458,6 +582,7 @@ export function ArenaScene(props: Props) {
     const blur = () => { keys.clear(); drag = false }
     const down = (e: PointerEvent) => {
       if (live.current.mode !== 'playing' || live.current.paused) return
+      if (e.button === 0) fireHeld = true
       if (e.pointerType === 'mouse' && document.pointerLockElement !== renderer.domElement) {
         try { const result = renderer.domElement.requestPointerLock(); if (result) void result.catch(() => {}) } catch { /* Drag remains available. */ }
       }
@@ -482,7 +607,7 @@ export function ArenaScene(props: Props) {
       }
       hadPointerLock = locked
     }
-    const up = () => { drag = false }
+    const up = () => { drag = false; fireHeld = false }
     window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur)
     document.addEventListener('mousemove', mouseMove); document.addEventListener('pointerlockchange', lockChange)
     renderer.domElement.addEventListener('pointerdown', down); renderer.domElement.addEventListener('pointermove', move)
@@ -501,7 +626,7 @@ export function ArenaScene(props: Props) {
       halo.rotation.y = time * .0002
       if (loadedBeacon) {
         loadedBeacon.rotation.y = time * .00018
-        loadedBeacon.position.y = 4.9 + Math.sin(time * .0014) * .13
+        loadedBeacon.position.y = (props.mapId === 'emerald-bay' ? 22 : 4.9) + Math.sin(time * .0014) * .13
       }
       if (currentRun !== p.runId) {
         currentRun = p.runId; yaw = 0; pitch = 0; finished = false; keys.clear()
@@ -534,7 +659,7 @@ export function ArenaScene(props: Props) {
           lastRallyEvent = state.rallyEvent
           p.onTagNotice(state.rallyMessage)
         }
-        if (updated.phase === 'finished' && !finished) { finished = true; p.onFinish(state.player.score) }
+        if (updated.phase === 'finished' && !finished) { finished = true; p.onFinish(state.player.score, state.player.kills, state.player.rallyIndex) }
       }
       const preview = p.mode === 'preview'
       avatarAura.visible = p.mode === 'playing'
@@ -575,11 +700,28 @@ export function ArenaScene(props: Props) {
       }
       const all = [state.player, ...state.bots]
       const remote = preview ? [] : p.remotes
+      weaponHand.visible = p.mode === 'playing' && p.gameMode === 'shooter' && state.player.health > 0
+      if (weaponHand.visible) {
+        const sideX = Math.cos(state.player.yaw) * .37, sideZ = -Math.sin(state.player.yaw) * .37
+        weaponHand.position.set(state.player.position.x + sideX, state.player.position.y + 1.08, state.player.position.z + sideZ)
+        weaponHand.rotation.y = state.player.yaw
+        weaponModels.forEach((model, index) => { model.visible = index === state.weaponSlot })
+      }
+      if (state.shotEvent !== lastShotEvent) {
+        lastShotEvent = state.shotEvent; tracerUntil = time + 95
+        tracerMaterial.color.set(state.shotHit ? '#fff0a5' : state.weaponSlot === 2 ? '#c2a0ff' : '#78ffed')
+        tracerGeometry.setFromPoints([
+          new THREE.Vector3(state.shotFrom.x, state.shotFrom.y, state.shotFrom.z),
+          new THREE.Vector3(state.shotTo.x, state.shotTo.y, state.shotTo.z),
+        ])
+        tracerGeometry.computeBoundingSphere(); tracer.visible = p.mode === 'playing' && p.gameMode === 'shooter'
+      }
+      if (time > tracerUntil || p.gameMode !== 'shooter') tracer.visible = false
       actors.forEach((a, i) => {
         const actor = all[i], r = remote[i - all.length]
         a.visible = !!actor || !!r
         if (actor || r) {
-          const id = i === 0 ? p.skin : r?.skin || skins[i % skins.length].id
+          const id = i === 0 ? p.skin : actor?.isBoss ? 'stikerpo' : r?.skin || skins[i % skins.length].id
           useSkin(i, id)
         }
         if (actor) {
@@ -597,7 +739,7 @@ export function ArenaScene(props: Props) {
           if (pose.head) pose.head.rotation.y = Math.sin(time * .001 + i) * .045
           if (pose.cape) pose.cape.rotation.x = Math.sin(time * .003 + i) * (moving ? .13 : .025)
         } else if (r) { a.position.set(r.x, r.y, r.z); a.rotation.y = 0 }
-        const label = i === 0 || preview ? '' : actor ? botNames[i - 1] : r?.name || ''
+        const label = i === 0 || preview ? '' : actor?.isBoss ? 'Stikerpo' : actor ? botNames[i - 1] : r?.name || ''
         const t = tags[i]
         if (label && label !== t.name) {
           scene.remove(t.tag); t.tag.material.map?.dispose(); t.tag.material.dispose()
@@ -633,7 +775,7 @@ export function ArenaScene(props: Props) {
         const ray = new THREE.Ray(target, pos.clone().sub(target).normalize())
         const distance = target.distanceTo(pos), hit = new THREE.Vector3()
         let safeDistance = distance
-        for (const box of ARENA_BOXES) {
+        for (const box of boxesForMap(state.mapId)) {
           if (box.id === 'floor') continue
           const center = new THREE.Vector3(box.center.x, box.center.y, box.center.z)
           const half = new THREE.Vector3(box.size.x, box.size.y, box.size.z).multiplyScalar(.5)
@@ -655,7 +797,10 @@ export function ArenaScene(props: Props) {
           taggedRemaining: state.player.taggedRemaining, tagCooldown: state.player.tagCooldown,
           rallyIndex: state.player.rallyIndex, sprintBoostRemaining: state.player.sprintBoostRemaining,
           jumpBoostRemaining: state.player.jumpBoostRemaining, powerupEvent: state.powerupEvent,
-          powerupMessage: state.powerupMessage, standings: [
+          powerupMessage: state.powerupMessage, health: state.player.health, kills: state.player.kills,
+          bossHealth: state.bots.find(bot => bot.isBoss)?.health, bossMaxHealth: state.bots.find(bot => bot.isBoss)?.maxHealth,
+          weaponSlot: state.weaponSlot, weaponAmmo: [...state.weaponAmmo], reloadRemaining: state.reloadRemaining,
+          damageEvent: state.damageEvent, standings: [
           { name: 'Du', score: state.player.score }, ...state.bots.map((b, i) => ({ name: botNames[i], score: b.score })),
           ...remote.map(r => ({ name: r.name, score: r.score })),
         ].sort((a, b) => b.score - a.score) })

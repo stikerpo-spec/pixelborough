@@ -1,6 +1,6 @@
 {
   "name": "prism-run-arena",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,15 +18,18 @@
     "@vitejs/plugin-react": "*",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
-    "typescript": "*",
-    "vite": "*",
     "lucide-react": "*",
     "peerjs": "*",
     "react": "*",
     "react-dom": "*",
-    "three": "*"
+    "three": "*",
+    "typescript": "*",
+    "vite": "*"
   },
   "main": "desktop/main.cjs",
   "description": "Standalone 3D parkour arena game",
-  "author": "Prism Run"
+  "author": "Prism Run",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1"
+  }
 }

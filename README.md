@@ -1,5 +1,13 @@
 # Prism Run Arena
 
+## Ausbau 1.3.0
+
+Im Finale der Kampagne kämpfst du in Emerald Bay gegen Stikerpo, den Boss mit eigener Lebensanzeige.
+
+Emerald Bay ist eine große Stadtinsel mit mehreren Vierteln. In der sechs Kapitel langen Kampagne wechseln sich Sammelziele, Checkpoint-Rennen und Bot-Kämpfe ab. Kapitel werden nacheinander freigeschaltet und bleiben lokal gespeichert. Der Prism-Blaster ist ein Solomodus mit drei Waffen, Munition, Nachladen und Bots.
+
+Account, Smaragde, Clan-Gründung für 50 Smaragde, Einladungen per Spielname und Clan-Rangliste benötigen ein eigenes kostenloses Supabase-Projekt. Die Einrichtung steht in [supabase/README.md](supabase/README.md). Ohne Projektkonfiguration zeigt das Spiel den Einrichtungsdialog. Der Shooter und die Kampagne sind derzeit Solo; die vorhandenen PeerJS-Räume unterstützen bis zu acht Personen in Sammel- und Rallye-Runden. Eine dauerhaft simulierte gemeinsame offene Online-Welt ist nicht enthalten.
+
 Ein eigenständig startbares 3D-Parkour-Spiel für Windows x64. Sammle in zwei Minuten Prismen und spiele gegen Bots oder Freunde.
 
 ## Spielen

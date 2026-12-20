@@ -10,7 +10,7 @@ let available = null
 let checking = null
 let installing = false
 let savedData = {}
-const storageKeys = new Set(['prism-run.skin.v1', 'prism-run.progress.v1', 'prism-run.name', 'arena3d.leaderboard.v1'])
+const storageKeys = new Set(['prism-run.skin.v1', 'prism-run.progress.v1', 'prism-run.name', 'prism-run.map', 'prism-run.campaign.v1', 'arena3d.leaderboard.v1'])
 const primary = app.requestSingleInstanceLock()
 const root = () => app.getPath('userData')
 const bundledIndex = () => path.resolve(__dirname, '..', 'dist', 'index.html')
