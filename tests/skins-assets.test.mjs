@@ -94,7 +94,17 @@ test('all skin GLBs contain the named animation pivots and geometry', () => {
 })
 
 test('arena environment assets are valid binary glTF scenes', () => {
-  for (const name of ['arch', 'avatar', 'beacon', 'crystal', 'pillar', 'platform', 'environment-horizon', 'environment-trim']) {
+  for (const name of ['arch', 'avatar', 'beacon', 'crystal', 'pillar', 'platform', 'environment-horizon', 'environment-trim', 'environment-facades']) {
     readGlb(name)
+  }
+})
+
+test('skin portraits are 768px RGBA PNGs', () => {
+  for (const skin of skins) {
+    const bytes = readFileSync(new URL('../public/portraits/' + skin.id + '.png', import.meta.url))
+    assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    assert.equal(bytes.readUInt32BE(16), 768)
+    assert.equal(bytes.readUInt32BE(20), 768)
+    assert.equal(bytes[25], 6)
   }
 })

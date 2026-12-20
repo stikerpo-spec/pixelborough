@@ -68,6 +68,12 @@ function floorTexture() {
   }
   c.globalAlpha = 1
   c.save(); c.translate(1024, 1024); c.scale(s, s)
+  for (const [x, y, tint] of [[-13, -7, '143,105,222'], [13, 7, '233,153,75'], [9, -16, '71,204,190'], [-9, 16, '141,118,219']] as const) {
+    const glow = c.createRadialGradient(x, y, 0, x, y, 8)
+    glow.addColorStop(0, 'rgba(' + tint + ',.22)')
+    glow.addColorStop(1, 'rgba(' + tint + ',0)')
+    c.fillStyle = glow; c.fillRect(x - 8, y - 8, 16, 16)
+  }
   const hex = (r: number) => {
     c.beginPath()
     for (let i = 0; i <= 6; i++) {
@@ -343,6 +349,7 @@ export function ArenaScene(props: Props) {
     }
     addModel('environment-horizon', model => decorations.add(model))
     addModel('environment-trim', model => decorations.add(model))
+    addModel('environment-facades', model => decorations.add(model))
     addModel('crystal', model => {
       crystals.forEach(g => { g.clear(); const m = clone(model); m.position.y = -.55; g.add(m) })
     })
