@@ -10,7 +10,7 @@ blender --background --python blender/generate_facades.py
 blender --background --python blender/generate_rally_assets.py
 ~~~
 
-`generate_characters.py` erzeugt Stikerpo, Elipopeli 256, Mossbyte, Novabloom und Citrusglide. Die Figuren sind 1,8 Einheiten hoch, stehen bei Y=0 und schauen in glTF-Koordinaten nach -Z. Die Knoten `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r` und gegebenenfalls `cape` dienen als Drehpunkte für die Animation.
+`generate_characters.py` erzeugt Stikerpo, EliPopeli256, Mossbyte, Novabloom und Citrusglide. Die Figuren sind 1,8 Einheiten hoch, stehen bei Y=0 und schauen in glTF-Koordinaten nach -Z. Die Knoten `head`, `arm_l`, `arm_r`, `leg_l`, `leg_r` und gegebenenfalls `cape` dienen als Drehpunkte für die Animation.
 
 `generate_environment.py` erzeugt den Inselhorizont und die Boden- und Wanddetails. Beide Dateien werden ohne zusätzliche Verschiebung am Weltursprung geladen.
 

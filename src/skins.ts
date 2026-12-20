@@ -14,11 +14,11 @@ export type Skin = {
 
 export const skins: readonly Skin[] = [
   { id: 'stikerpo', name: 'Stikerpo (Boss)', modelKey: 'skin-stikerpo', series: 'Boss',
-    description: 'Ein königlicher Arena-Look mit markanten Akzenten.',
-    primary: '#7048c8', accent: '#f7c65c', symbol: 'crown', unlockAt: 500 },
-  { id: 'elipopeli', name: 'Elipopeli 256 (General)', modelKey: 'skin-elipopeli', series: 'General',
-    description: 'Ein klarer, technischer Look für schnelle Runden.',
-    primary: '#087f8c', accent: '#42e8d0', symbol: 'shield', unlockAt: 200 },
+    description: 'Heller Kegelhut, verzweigtes Geweih und dunkler Boss-Mantel.',
+    primary: '#222222', accent: '#aeb2b7', symbol: 'crown', unlockAt: 500 },
+  { id: 'elipopeli', name: 'EliPopeli256 (General)', modelKey: 'skin-elipopeli', series: 'General',
+    description: 'Dunkle Einsatzkleidung mit gepolsterter Jacke, Kappe und Maske.',
+    primary: '#17191d', accent: '#7c838d', symbol: 'shield', unlockAt: 200 },
   { id: 'mossbyte', name: 'Mossbyte', modelKey: 'skin-mossbyte', series: 'Natur',
     description: 'Grüne Flächen und frische, leuchtende Details.',
     primary: '#23684a', accent: '#b7e85b', symbol: 'leaf' },

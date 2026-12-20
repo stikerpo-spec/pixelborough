@@ -1,5 +1,11 @@
 # Prism Run Arena
 
+## Skin-Update 1.3.4
+
+- Stikerpo trägt jetzt den hellen Kegelhut mit schwarzem Geweih, dunkler Kleidung und einem Zahn-Gitter.
+- EliPopeli256 hat jetzt die dunkle gepolsterte Einsatzjacke mit schwarzer Kappe und Gesichtsmaske.
+- Beide Modelle und ihre Porträts wurden passend zu den Referenzen neu erstellt.
+
 ## Fehlerbehebungen 1.3.3
 
 - BUG FIXES: Emerald-Bay-Fensterreihen werden passend zu Breite und Tiefe der jeweiligen Fassade platziert.
@@ -37,7 +43,7 @@ Die portable EXE aus dem Windows-Build starten. Die App öffnet sich im Vollbild
 | Kamera | Maus oder Q / E |
 | Abklatschen | F oder TAG auf Touch-Geräten |
 
-Prismen aus abgeschlossenen Runden zählen zur Sammlung. Im kostenlosen Season Pass gibt es 10 XP je Prisma und 20 Stufen mit abholbaren Laufspuren, Profilabzeichen und Skins. Elipopeli 256 ist auf Stufe 8 (200 Prismen), Stikerpo auf Stufe 20 (500 Prismen) abholbar. Bisherige Prismen zählen mit. Die anderen drei Skins sind sofort verfügbar. Fortschritt und Auswahl bleiben auf diesem Gerät gespeichert. Season 01 hat derzeit kein Ablaufdatum.
+Prismen aus abgeschlossenen Runden zählen zur Sammlung. Im kostenlosen Season Pass gibt es 10 XP je Prisma und 20 Stufen mit abholbaren Laufspuren, Profilabzeichen und Skins. EliPopeli256 ist auf Stufe 8 (200 Prismen), Stikerpo auf Stufe 20 (500 Prismen) abholbar. Bisherige Prismen zählen mit. Die anderen drei Skins sind sofort verfügbar. Fortschritt und Auswahl bleiben auf diesem Gerät gespeichert. Season 01 hat derzeit kein Ablaufdatum.
 
 Halte F oder TAG gedrückt, um nahe Gegner abzuklatschen. Sie sammeln 2,5 Sekunden lang keine Prismen. Bots können dich ebenfalls abklatschen. Nach einem erfolgreichen Abklatschen gilt eine Pause von fünf Sekunden.
 

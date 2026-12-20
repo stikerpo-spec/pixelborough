@@ -42,7 +42,7 @@ test('skin catalog has unique ids and model keys', () => {
   assert.equal(new Set(skins.map(s => s.id)).size, 5)
   assert.equal(new Set(skins.map(s => s.modelKey)).size, 5)
   assert.equal(skins[0].name, 'Stikerpo (Boss)')
-  assert.equal(skins[1].name, 'Elipopeli 256 (General)')
+  assert.equal(skins[1].name, 'EliPopeli256 (General)')
   for (const skin of skins) {
     assert.ok(isSkinId(skin.id))
     assert.equal(skin.modelKey, 'skin-' + skin.id)

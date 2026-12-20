@@ -22,8 +22,8 @@ def area(name,location,color,power,size,target):
     aim(obj,target)
 
 rim_colors={
-    "stikerpo":(.58,.30,1),
-    "elipopeli":(.12,1,.85),
+    "stikerpo":(.52,.52,.52),
+    "elipopeli":(.25,.33,.46),
     "mossbyte":(.48,1,.26),
     "novabloom":(1,.24,.62),
     "citrusglide":(.18,.65,1),

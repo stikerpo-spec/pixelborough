@@ -54,6 +54,11 @@ def roundbox(name,loc,size,m,bevel=.04,rot=None):
     mod=o.modifiers.new("Corner normals","WEIGHTED_NORMAL")
     return tag(o,name,m)
 
+def cone(name,loc,radius1,radius2,depth,m,vertices=16):
+    bpy.ops.mesh.primitive_cone_add(vertices=vertices,radius1=radius1,
+        radius2=radius2,depth=depth,location=loc)
+    return tag(bpy.context.object,name,m)
+
 def mesh(name,verts,faces,m,smooth=False):
     data=bpy.data.meshes.new(name)
     data.from_pydata(verts,[],faces);data.update()
@@ -133,8 +138,14 @@ def face_parts(skin,lip,hair,brow,eye,iris,shine,style):
         (1.66,0,-.015,.24,.21),(1.73,0,-.015,.12,.13)],skin)
     for side in (-1,1):
         ball("Ear",(side*.257,0,1.47),(.055,.06,.085),skin)
-        ball("Ear inner",(side*.286,.018,1.47),(.025,.038,.045),lip)
+        if style != "general":
+            ball("Ear inner",(side*.286,.018,1.47),(.025,.038,.045),lip)
+        if style == "general": continue
         x=side*.105
+        if style == "boss":
+            roundbox("Dark eye slit",(x,.213,1.505),(.075,.028,.03),hair,.012,
+                rot=(0,0,-side*.13))
+            continue
         ball("Eye surround",(x,.213,1.505),(.093,.048,.104),brow)
         ball("Sclera",(x,.233,1.505),(.083,.041,.09),eye)
         ball("Iris",(x,.266,1.50),(.047,.024,.069),iris)
@@ -143,9 +154,22 @@ def face_parts(skin,lip,hair,brow,eye,iris,shine,style):
         strand("Brow",[(x-side*.066,.232,1.615),(x-side*.025,.249,1.65),
             (x+side*.035,.243,1.645),(x+side*.069,.21,1.62)],.019,brow)
         ball("Cheek",(side*.183,.204,1.412),(.047,.018,.022),lip)
-    ball("Nose",(0,.242,1.439),(.041,.045,.045),skin)
-    strand("Smile",[(-.062,.212,1.357),(-.022,.24,1.333),
-        (.032,.24,1.333),(.065,.21,1.36)],.012,lip)
+    if style == "general":
+        # A dark balaclava and narrow pale eye slit match the masked field-uniform reference.
+        roundbox("Tactical face mask",(0,.225,1.475),(.405,.06,.31),hair,.055)
+        roundbox("Mask eye slit",(0,.261,1.535),(.235,.016,.035),shine,.012)
+    else:
+        if style != "boss": ball("Nose",(0,.242,1.439),(.041,.045,.045),skin)
+        if style == "boss":
+            roundbox("Grille frame",(0,.232,1.354),(.185,.05,.10),brow,.018)
+            roundbox("Grille teeth",(0,.260,1.354),(.151,.012,.071),eye,.009)
+            for x in (-.045,-.015,.015,.045):
+                roundbox("Grille divider",(x,.269,1.354),(.008,.012,.071),brow,.003)
+            for z in (1.335,1.373):
+                roundbox("Grille rail",(0,.270,z),(.151,.012,.008),brow,.003)
+        else:
+            strand("Smile",[(-.062,.212,1.357),(-.022,.24,1.333),
+                (.032,.24,1.333),(.065,.21,1.36)],.012,lip)
     if style in ("boss","moss","citrus","nova"):
         ball("Hair crown",(0,-.045,1.678),(.275,.244,.173),hair)
         ball("Hair back",(0,-.16,1.53),(.248,.12,.23),hair)
@@ -241,23 +265,22 @@ def character(key,palette):
     roundbox("Buckle inset",(0,.191,.81),(.07,.016,.045),glow,.01)
     for side in (-1,1):
         roundbox("Belt pouch",(side*.215,.04,.79),(.095,.12,.14),secondary,.028)
-        # Lapels are layered cloth panels, with a bright edge seam.
-        mesh("Lapel",[(side*.075,.167,1.23),(side*.22,.15,1.18),
-            (side*.12,.177,.97),(side*.045,.178,1.12)],[(0,1,2,3)],secondary)
-        strand("Lapel seam",[(side*.075,.174,1.23),(side*.10,.185,1.15),
-            (side*.12,.185,1.07),(side*.12,.183,.97)],.012,accent)
+        if style != "general":
+            # Lapels are layered cloth panels, with a bright edge seam.
+            mesh("Lapel",[(side*.075,.167,1.23),(side*.22,.15,1.18),
+                (side*.12,.177,.97),(side*.045,.178,1.12)],[(0,1,2,3)],secondary)
+            strand("Lapel seam",[(side*.075,.174,1.23),(side*.10,.185,1.15),
+                (side*.12,.185,1.07),(side*.12,.183,.97)],.012,accent)
     loft("Collar",[(1.20,0,0,.17,.13),(1.28,0,0,.155,.13)],secondary,power=.8)
     if key in ("stikerpo","elipopeli"):
         roundbox("Name patch",(0,.184,1.10),(.36,.034,.105),ink,.018)
-        label("STIKERPO" if key=="stikerpo" else "ELIPOPELI 256",
+        label("STIKERPO" if key=="stikerpo" else "ELIPOPELI256",
               (0,.204,1.072),.049 if key=="stikerpo" else .036,accent)
     else:
         badge((0,.18,1.11),accent,glow)
     for i in range(3):
         ball("Fastener",(0,.176,.92+i*.05),(.018,.012,.018),accent)
-    if style in ("boss","general"):
-        cape(primary,accent,glow,short=style=="general")
-    elif style=="nova":
+    if style=="nova":
         cape(secondary,accent,glow,short=True)
     for side in (-1,1):
         group="arm_l" if side<0 else "arm_r"
@@ -278,16 +301,19 @@ def character(key,palette):
             ball("Shoulder patch",(side*.40,.01,1.15),(.055,.105,.085),accent)
         group="leg_l" if side<0 else "leg_r"
         x=side*.133
+        pants=secondary if style=="boss" else primary
+        footwear=primary if style=="boss" else secondary
+        toe=ink if style=="boss" else accent
         loft("Trouser leg",[(.35,x,0,.096,.105),(.48,x,0,.11,.115),
-            (.68,x,0,.115,.132),(.78,x,0,.108,.125)],primary,power=.85)
+            (.68,x,0,.115,.132),(.78,x,0,.108,.125)],pants,power=.85)
         ball("Knee reinforcement",(x,.074,.43),(.098,.072,.113),secondary)
         ball("Knee inset",(x,.13,.43),(.059,.026,.067),accent)
         loft("Boot shaft",[(.12,x,0,.096,.112),(.24,x,0,.105,.112),
             (.36,x,0,.105,.112)],ink,power=.8)
         loft("Boot cuff",[(.335,x,0,.109,.116),(.369,x,0,.109,.116)],accent,power=.8)
         roundbox("Sneaker sole",(x,.065,.052),(.229,.445,.104),ink,.045)
-        ball("Sneaker upper",(x,.065,.131),(.113,.216,.102),secondary)
-        ball("Toe cap",(x,.213,.13),(.104,.095,.072),accent)
+        ball("Sneaker upper",(x,.065,.131),(.113,.216,.102),footwear)
+        ball("Toe cap",(x,.213,.13),(.104,.095,.072),toe)
         for j in range(3):
             strand("Laces",[(x-.065,.08+j*.04,.207-j*.006),
                 (x-.025,.08+j*.04,.217-j*.006),(x+.025,.08+j*.04,.217-j*.006),
@@ -295,22 +321,27 @@ def character(key,palette):
     face_parts(skin,lip,hair,ink,white,iris,shine,style)
     group="head"
     if style=="boss":
-        # A small luminous hair ornament and layered back crest.
-        ball("Hair jewel",(-.215,.175,1.72),(.032,.035,.045),accent)
-        # Swept temple layers and a raised asymmetric crest.
+        # Tall pale cone, dark band, and forked antlers define Stikerpo's silhouette.
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=.30,depth=.055,
+            location=(0,-.012,1.89))
+        tag(bpy.context.object,"Cone hat brim",ink)
+        cone("White cone hat",(0,-.012,2.145),.265,.018,.50,shine,20)
+        ring("Cone hat band",(0,-.012,1.965),.242,.027,ink)
+        # Swept black fringe remains visible below the brim.
         strand("Side sweep",[(-.24,.15,1.66),(-.32,.08,1.77),
             (-.31,-.13,1.73),(-.25,-.21,1.55)],.075,hair)
-        for i in range(3):
-            ball("Temple stud",(-.26,.11-i*.045,1.64+i*.018),(.021,.022,.021),accent)
-    if style=="general":
-        ring("Helmet band",(0,-.035,1.68),.25,.025,accent,scale=(1, .92, 1))
-        ball("Helmet crest",(0,-.06,1.84),(.055,.16,.07),accent)
         for side in (-1,1):
-            ball("Pod light",(side*.312,-.015,1.56),(.025,.075,.085),glow)
-        # Projecting visor brow and a broad plated helmet rim.
-        ball("Visor peak",(0,.17,1.67),(.29,.145,.047),ink)
-        strand("Visor trim",[(-.26,.17,1.66),(-.12,.31,1.68),
-            (.12,.31,1.68),(.26,.17,1.66)],.018,accent)
+            strand("Antler main",[(side*.18,-.105,1.69),(side*.29,-.11,1.82),
+                (side*.43,-.11,2.08),(side*.48,-.10,2.17)],.044,ink)
+            strand("Antler fork inner",[(side*.32,-.11,1.91),(side*.37,-.11,1.98),
+                (side*.37,-.10,2.08),(side*.36,-.10,2.16)],.030,ink)
+            strand("Antler fork outer",[(side*.40,-.11,2.015),(side*.47,-.11,2.05),
+                (side*.53,-.10,2.11),(side*.56,-.10,2.19)],.029,ink)
+    if style=="general":
+        # Flat black cap and short bill over the dark mask.
+        ball("Cap crown",(0,-.035,1.775),(.265,.235,.13),hair)
+        roundbox("Cap bill",(0,.17,1.705),(.48,.27,.055),ink,.022)
+        roundbox("Cap badge",(0,.309,1.775),(.12,.018,.055),accent,.014)
     if style=="nova":
         for i in range(5):
             a=TAU*i/5
@@ -342,22 +373,20 @@ def character(key,palette):
 
     group="body"
     if style=="boss":
-        loft("Raised royal collar",[(1.18,0,-.025,.23,.17),
+        loft("Raised dark collar",[(1.18,0,-.025,.23,.17),
             (1.29,0,-.045,.27,.15)],secondary,power=.75)
-        strand("Collar gold edge",[(-.25,.04,1.29),(-.14,.11,1.28),
-            (.14,.11,1.28),(.25,.04,1.29)],.018,accent)
-        mesh("Diagonal silk sash",[(-.25,.158,1.18),(-.17,.179,1.21),
+        strand("Collar edge",[(-.25,.04,1.29),(-.14,.11,1.28),
+            (.14,.11,1.28),(.25,.04,1.29)],.012,accent)
+        mesh("Diagonal coat seam",[(-.25,.158,1.18),(-.17,.179,1.21),
             (.21,.172,.86),(.14,.175,.84)],[(0,1,2,3)],accent)
     if style=="general":
-        loft("Layered coat skirt",[(.63,0,-.025,.31,.19),
-            (.76,0,-.01,.26,.17),(.84,0,0,.24,.16)],primary,power=.72)
-        loft("Coat silver hem",[(.63,0,-.025,.312,.192),
-            (.657,0,-.025,.306,.19)],accent,power=.72)
-        for side in (-1,1):
-            for j in range(3):
-                strand("Rank embroidery",[(side*.23,.11,1.14-j*.036),
-                    (side*.245,.11,1.14-j*.036),(side*.25,.11,1.14-j*.036),
-                    (side*.26,.10,1.14-j*.036)],.012,glow)
+        # Small raised baffles give the jacket the padded grid from the reference.
+        for z in (.89,.99,1.09):
+            for x in (-.17,0,.17):
+                depth=.171 if z<1.04 else .164
+                width=.276 if z<1.04 else .294
+                front=depth*math.sqrt(max(.05,1-(x/width)**2))+.012
+                roundbox("Puffer baffle",(x,front,z),(.079,.028,.048),secondary,.018)
     if style=="moss":
         # Overlapping leaf mantle, asymmetrical like a climbing canopy.
         for side in (-1,1):
@@ -422,10 +451,10 @@ def finalize(key):
         export_format="GLB",export_yup=True,export_apply=True,export_animations=False)
 
 palettes={
-    "stikerpo":dict(style="boss",skin="A86B4D",lip="9C514A",hair="241A40",
-        ink="202044",primary="7048C8",secondary="403080",accent="F7C65C",glow="B69AFF",iris="926AF2"),
-    "elipopeli":dict(style="general",skin="C88C68",lip="A75B51",hair="DCE7F3",
-        ink="183B4B",primary="087F8C",secondary="54AAB0",accent="DCE7F3",glow="42E8D0",iris="21A7A4"),
+    "stikerpo":dict(style="boss",skin="D8D8D8",lip="777777",hair="171717",
+        ink="171717",primary="222222",secondary="555555",accent="AEB2B7",glow="737980",iris="292929"),
+    "elipopeli":dict(style="general",skin="282B30",lip="17191D",hair="08090C",
+        ink="101115",primary="17191D",secondary="2B2F35",accent="7C838D",glow="8D98A6",iris="15171B"),
     "mossbyte":dict(style="moss",skin="865436",lip="8E5042",hair="293B27",
         ink="173B30",primary="23684A",secondary="598849",accent="C57A45",glow="B7E85B",iris="7CA841"),
     "novabloom":dict(style="nova",skin="E0A685",lip="B85F65",hair="572C72",

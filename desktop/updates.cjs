@@ -53,6 +53,10 @@ const spawnFixNotes = [
 const facadeFixNotes = [
   'BUG FIXES — Emerald Bay: Fenster bleiben jetzt innerhalb der Gebäudefassaden.',
 ]
+const skinNotes = [
+  'SKIN-UPDATE — Stikerpo trägt jetzt den hellen Kegelhut mit schwarzem Geweih, dunkler Kleidung und Zahn-Gitter.',
+  'SKIN-UPDATE — EliPopeli256 hat jetzt die dunkle gepolsterte Einsatzjacke mit schwarzer Kappe und Gesichtsmaske.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -112,7 +116,8 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
   return active
 }
 async function readState(root, bundledVersion) {
-  const notes = bundledVersion === '1.3.3' ? facadeFixNotes
+  const notes = bundledVersion === '1.3.4' ? skinNotes
+    : bundledVersion === '1.3.3' ? facadeFixNotes
     : bundledVersion === '1.3.2' ? spawnFixNotes
     : bundledVersion === '1.3.1' ? mapFixNotes
     : bundledVersion === '1.3.0' ? campaignNotes

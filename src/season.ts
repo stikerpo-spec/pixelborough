@@ -11,7 +11,7 @@ export const rewards: readonly Reward[] = [
   { level: 5, id: 'sun', name: 'Sonnenspur', kind: 'trail', color: '#ffcb64' },
   { level: 6, id: 'spark', name: 'Funkenjäger', kind: 'badge' },
   { level: 7, id: 'rose', name: 'Rosaspur', kind: 'trail', color: '#ff83ba' },
-  { level: 8, id: 'skin-elipopeli', name: 'Elipopeli 256 (General)', kind: 'skin' },
+  { level: 8, id: 'skin-elipopeli', name: 'EliPopeli256 (General)', kind: 'skin' },
   { level: 9, id: 'navigator', name: 'Navigator', kind: 'badge' },
   { level: 10, id: 'violet', name: 'Violettspur', kind: 'trail', color: '#b28aff' },
   { level: 11, id: 'ace', name: 'Arena-Ass', kind: 'badge' },
