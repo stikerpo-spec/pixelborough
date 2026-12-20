@@ -1,5 +1,9 @@
 # Prism Run Arena
 
+## Fehlerbehebungen 1.3.3
+
+- BUG FIXES: Emerald-Bay-Fensterreihen werden passend zu Breite und Tiefe der jeweiligen Fassade platziert.
+
 ## Fehlerbehebungen 1.3.2
 
 - BUG FIXES: Emerald-Bay-Prismen erscheinen nicht mehr in Gebäuden oder auf Plattformen.

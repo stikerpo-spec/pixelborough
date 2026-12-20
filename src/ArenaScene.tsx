@@ -285,13 +285,20 @@ function buildEmeraldBay(scene: THREE.Scene) {
     arena.add(block(w + .55, .4, d + .55, palette.dark, x, .28, z, .12))
     arena.add(block(w, h, d, base, x, y, z, .12))
     arena.add(block(w + .22, .2, d + .22, index % 2 ? palette.trim : palette.mint, x, h + .1, z, .06))
+    const windowOffsets = (span: number) => {
+      const count = Math.max(2, Math.floor((span - 1.8) / 2.1) + 1)
+      return Array.from({ length: count }, (_, column) => -span / 2 + .9 + (span - 1.8) * column / (count - 1))
+    }
+    const frontWindows = windowOffsets(w), sideWindows = windowOffsets(d)
     for (const face of [-1, 1]) {
       for (let floorIndex = 0; floorIndex < Math.max(1, Math.floor(h / 2.4) - 1); floorIndex++) {
         const wy = .9 + floorIndex * 2.25
-        for (let column = 0; column < Math.max(2, Math.floor(w / 2)); column++) {
-          const wx = x - w / 2 + 1.15 + column * 2
+        for (const offset of frontWindows) {
+          const wx = x + offset
           arena.add(block(.82, .9, .055, glass, wx, wy, z + face * (d / 2 + .03), .035))
-          const wz = z - d / 2 + 1.15 + column * 2
+        }
+        for (const offset of sideWindows) {
+          const wz = z + offset
           arena.add(block(.055, .9, .82, glass, x + face * (w / 2 + .03), wy, wz, .035))
         }
       }

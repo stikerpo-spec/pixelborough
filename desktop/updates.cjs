@@ -50,6 +50,9 @@ const spawnFixNotes = [
   'BUG FIXES — Der südliche Rallye-Checkpoint liegt jetzt frei neben dem Observatorium.',
   'BUG FIXES — Das östliche Sprung-Power-up liegt jetzt außerhalb des Marktgebäudes.',
 ]
+const facadeFixNotes = [
+  'BUG FIXES — Emerald Bay: Fenster bleiben jetzt innerhalb der Gebäudefassaden.',
+]
 function versionParts(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ''))
   return match ? match.slice(1).map(Number) : null
@@ -109,7 +112,8 @@ async function installUpdate(root, manifest, fetcher = fetch, report = () => {})
   return active
 }
 async function readState(root, bundledVersion) {
-  const notes = bundledVersion === '1.3.2' ? spawnFixNotes
+  const notes = bundledVersion === '1.3.3' ? facadeFixNotes
+    : bundledVersion === '1.3.2' ? spawnFixNotes
     : bundledVersion === '1.3.1' ? mapFixNotes
     : bundledVersion === '1.3.0' ? campaignNotes
     : bundledVersion === '1.2.4' ? [...rallyNotes, ...skylineNotes, ...seasonNotes, ...tagNotes, ...contentNotes, ...initialNotes]
